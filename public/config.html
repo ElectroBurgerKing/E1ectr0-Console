@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Настройка E1ectr0 Console</title>
+  <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#101018;color:#f4f2ff}
+    *{box-sizing:border-box}
+    body{margin:0;padding:24px;background:radial-gradient(ellipse at 85% 0%,#292052 0,transparent 55%),#101018}
+    main{max-width:620px;margin:0 auto;border:1px solid #302747;background:#191823;border-radius:18px;padding:24px}
+    .mark{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#8b5cf6,#3478f6);font-weight:900;margin-bottom:18px}
+    h1{font-size:21px;margin:0 0 10px}
+    p{font-size:14px;line-height:1.6;color:#b8b4c9;margin:0}
+    .status{margin-top:18px;padding:12px 14px;border:1px solid #3b315a;border-radius:12px;color:#cbbaff;background:#211b34;font-size:13px}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark">E1</div>
+    <h1>E1ectr0 Console</h1>
+    <p>Для этой демонстрационной версии дополнительная настройка не требуется. После активации откройте панель расширения на странице своего канала Twitch.</p>
+    <div class="status" id="status">Страница настройки загружена.</div>
+  </main>
+  <script>
+    (function(){
+      var status = document.getElementById('status');
+      if (window.Twitch && Twitch.ext) {
+        Twitch.ext.onAuthorized(function(){ status.textContent = 'Twitch авторизовал страницу настройки.'; });
+      }
+    })();
+  </script>
+</body>
+</html>
