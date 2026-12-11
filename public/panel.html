@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E1ectr0 Console</title>
+  <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#101018;color:#f4f2ff}
+    *{box-sizing:border-box}
+    body{margin:0;padding:16px;background:radial-gradient(ellipse at 85% 0%,#292052 0,transparent 52%),#101018}
+    .wrap{max-width:520px;margin:0 auto}
+    .top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+    .logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,#8b5cf6,#3478f6);font-weight:900;font-size:17px;box-shadow:0 8px 26px #6545c455}
+    h1{font-size:17px;margin:0;letter-spacing:.2px}
+    .sub{font-size:11px;color:#aaa5c2;margin-top:3px}
+    .pill{margin-left:auto;border:1px solid #3b315a;background:#211b34;color:#cbbaff;border-radius:99px;padding:6px 9px;font-size:10px;white-space:nowrap}
+    .hero{border:1px solid #302747;background:linear-gradient(135deg,#211b34,#171724);border-radius:17px;padding:17px;margin-bottom:12px}
+    .eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1.3px;color:#a99ad6}
+    .hero h2{font-size:20px;line-height:1.2;margin:8px 0}
+    p{font-size:12px;line-height:1.55;color:#b8b4c9;margin:0}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+    .tile{border:1px solid #292638;background:#191823;border-radius:14px;padding:13px;min-height:88px}
+    .tile .label{font-size:10px;color:#9691aa;margin-bottom:8px}
+    .tile strong{font-size:14px;font-weight:650}
+    .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#a78bfa;margin-right:6px}
+    .note{border:1px solid #292638;background:#171720;border-radius:14px;padding:13px}
+    .note strong{display:block;font-size:12px;margin-bottom:5px}
+    .note p{font-size:11px}
+    a{display:inline-flex;margin-top:13px;color:#c6b5ff;text-decoration:none;font-size:11px;font-weight:650}
+    footer{text-align:center;color:#716d82;font-size:10px;padding:14px 0 2px}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div class="logo">E1</div>
+      <div><h1>E1ectr0 Console</h1><div class="sub">Console streamer companion</div></div>
+      <div class="pill">BETA · PANEL</div>
+    </header>
+    <section class="hero">
+      <div class="eyebrow">Твоя стримерская панель</div>
+      <h2>Всё важное — под рукой.</h2>
+      <p>Компактный центр управления для консольных стримеров. Проект развивается: подключения Twitch и DonationAlerts появятся после настройки защищённого серверного обмена.</p>
+    </section>
+    <section class="grid">
+      <div class="tile"><div class="label">АККАУНТ TWITCH</div><strong id="channel"><span class="dot"></span>Ожидание данных</strong></div>
+      <div class="tile"><div class="label">ПОДКЛЮЧЕНИЕ</div><strong id="connection">Панель загружена</strong></div>
+    </section>
+    <section class="note">
+      <strong>Продолжай настройку в E1ectr0 Console</strong>
+      <p>Открой веб-компаньон, чтобы посмотреть интерфейс, тестовые уведомления и настройки проекта. Сейчас демонстрационные события не являются реальными донатами или сообщениями чата.</p>
+      <a href="https://e1ectr0-console.layero.app/" target="_blank" rel="noopener">Открыть E1ectr0 Console ↗</a>
+    </section>
+    <footer>E1ectr0 Console · создано для консольных стримеров</footer>
+  </main>
+  <script>
+    (function(){
+      var channel = document.getElementById('channel');
+      var connection = document.getElementById('connection');
+      if (!window.Twitch || !Twitch.ext) {
+        connection.textContent = 'Режим предпросмотра';
+        return;
+      }
+      Twitch.ext.onAuthorized(function(auth){
+        connection.textContent = 'Twitch авторизовал панель';
+      });
+      Twitch.ext.onContext(function(ctx){
+        if (ctx && ctx.channelId) {
+          channel.textContent = 'Канал подключён';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
