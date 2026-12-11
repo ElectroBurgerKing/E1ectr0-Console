@@ -1,9 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity, Bell, MessageCircle, Heart, Palette, Settings, LayoutDashboard,
   Gamepad2, Radio, CircleDollarSign, Send, Volume2, VolumeX, Link2,
   ChevronRight, Crown, Sparkles, CheckCircle2, Clock3, Menu, X
 } from "lucide-react";
+
+const API_URL = "https://e1ectr0-console-api.layero.app";
+
+function getDeviceId() {
+  const key = "e1ectr0_device_id";
+  let id = window.localStorage.getItem(key);
+  if (!id) {
+    id = window.crypto.randomUUID();
+    window.localStorage.setItem(key, id);
+  }
+  return id;
+}
 
 const initialDonations = [
   { name: "DarkPhoenix", amount: "500 ₽", message: "Спасибо за классный стрим!", time: "12:24" },
@@ -34,11 +46,55 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [theme, setTheme] = useState("neon");
+  const [settingsReady, setSettingsReady] = useState(false);
 
   function notify(message) {
     setToast(message);
     window.setTimeout(() => setToast(""), 2600);
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSettings() {
+      try {
+        const deviceId = getDeviceId();
+        const response = await fetch(`${API_URL}/api/settings?deviceId=${encodeURIComponent(deviceId)}`);
+        if (!response.ok) throw new Error("load_failed");
+        const data = await response.json();
+        if (!cancelled && data.ok) {
+          setTheme(data.theme === "minimal" ? "minimal" : "neon");
+          setSound(data.sound !== false);
+        }
+      } catch {
+        if (!cancelled) notify("Не удалось загрузить настройки с сервера");
+      } finally {
+        if (!cancelled) setSettingsReady(true);
+      }
+    }
+    loadSettings();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!settingsReady) return;
+    const controller = new AbortController();
+    async function saveSettings() {
+      try {
+        const deviceId = getDeviceId();
+        const response = await fetch(`${API_URL}/api/settings`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deviceId, theme, sound }),
+          signal: controller.signal
+        });
+        if (!response.ok) throw new Error("save_failed");
+      } catch (error) {
+        if (error.name !== "AbortError") notify("Не удалось сохранить настройки");
+      }
+    }
+    saveSettings();
+    return () => controller.abort();
+  }, [theme, sound, settingsReady]);
 
   function addTestDonation() {
     const item = { name: "E1ectr0_Fan", amount: "250 ₽", message: "Тестовое уведомление 💜", time: new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"}) };
@@ -71,8 +127,8 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="connection-dot"><span/> Демо-режим</div>
-          <p>Реальные аккаунты пока не подключены.</p>
+          <div className="connection-dot"><span/> {settingsReady ? "Настройки синхронизируются" : "Загрузка настроек…"}</div>
+          <p>Параметры оформления сохраняются в базе данных.</p>
         </div>
       </aside>
 
