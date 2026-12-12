@@ -119,6 +119,181 @@ function decryptToken(row, prefix) {
 
 const chatConnections = new Map();
 const chatMessages = new Map();
+const donationConnections = new Map();
+const donationEvents = new Map();
+
+async function getDonationAlertsAccessToken(streamerId) {
+  const result = await pool.query(
+    `SELECT * FROM donationalerts_credentials WHERE streamer_id = $1`,
+    [String(streamerId)]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  let accessToken = decryptToken(row, "access_token");
+  const expiresAt = row.token_expires_at ? new Date(row.token_expires_at).getTime() : 0;
+  if (expiresAt && expiresAt < Date.now() + 60000) {
+    const refreshToken = decryptToken(row, "refresh_token");
+    const response = await fetch("https://www.donationalerts.com/oauth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+        client_id: process.env.DONATIONALERTS_CLIENT_ID,
+        client_secret: process.env.DONATIONALERTS_CLIENT_SECRET,
+        scope: Array.isArray(row.scopes) ? row.scopes.join(" ") : "oauth-user-show oauth-donation-subscribe oauth-donation-index"
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error("DonationAlerts token refresh failed (" + response.status + ")");
+    const tokens = await response.json();
+    if (!tokens.access_token) throw new Error("DonationAlerts did not return a refreshed access token");
+    accessToken = tokens.access_token;
+    const access = encryptToken(accessToken);
+    const refresh = encryptToken(tokens.refresh_token || refreshToken);
+    await pool.query(
+      `UPDATE donationalerts_credentials SET
+        access_token_ciphertext=$2, access_token_iv=$3, access_token_tag=$4,
+        refresh_token_ciphertext=$5, refresh_token_iv=$6, refresh_token_tag=$7,
+        token_expires_at=$8, updated_at=NOW()
+       WHERE streamer_id=$1`,
+      [
+        String(streamerId), access.ciphertext, access.iv, access.tag,
+        refresh.ciphertext, refresh.iv, refresh.tag,
+        new Date(Date.now() + Number(tokens.expires_in || 3600) * 1000)
+      ]
+    );
+  }
+  return accessToken;
+}
+
+function rememberDonation(streamerId, raw) {
+  const donation = raw?.data && typeof raw.data === "object" ? raw.data : raw;
+  if (!donation || donation.id == null) return;
+  const list = donationEvents.get(String(streamerId)) || [];
+  const id = String(donation.id);
+  if (list.some(item => String(item.id) === id)) return;
+  list.unshift({
+    id,
+    name: String(donation.username || donation.name || "Анонимный зритель").slice(0, 100),
+    message: String(donation.message || "").slice(0, 1000),
+    amount: Number(donation.amount || 0),
+    currency: String(donation.currency || "RUB").slice(0, 8),
+    time: donation.created_at || new Date().toISOString()
+  });
+  donationEvents.set(String(streamerId), list.slice(0, 50));
+}
+
+async function startDonationAlertsConnection(streamerId) {
+  const key = String(streamerId);
+  const existing = donationConnections.get(key);
+  if (existing?.connecting || (existing?.connected && existing.ws?.readyState === WebSocket.OPEN)) return existing;
+  if (existing?.retryAfter && existing.retryAfter > Date.now()) return existing;
+
+  const state = { ws: null, connected: false, connecting: true, phase: "starting", error: null, retryAfter: 0 };
+  donationConnections.set(key, state);
+
+  try {
+    const accessToken = await getDonationAlertsAccessToken(key);
+    if (!accessToken) throw new Error("DonationAlerts credentials not found");
+    const profileResponse = await fetch("https://www.donationalerts.com/api/v1/user/oauth", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!profileResponse.ok) throw new Error("DonationAlerts profile request failed (" + profileResponse.status + ")");
+    const profile = (await profileResponse.json()).data;
+    if (!profile?.id || !profile?.socket_connection_token) throw new Error("DonationAlerts did not return its connection token");
+
+    const ws = new WebSocket("wss://centrifugo.donationalerts.com/connection/websocket");
+    state.ws = ws;
+    state.phase = "websocket_connecting";
+
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => finish(new Error("DonationAlerts WebSocket handshake timed out")), 15000);
+      const finish = error => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        error ? reject(error) : resolve();
+      };
+      ws.addEventListener("open", () => {
+        state.phase = "authorizing";
+        ws.send(JSON.stringify({ params: { token: profile.socket_connection_token }, id: 1 }));
+      });
+      ws.addEventListener("message", async event => {
+        let packet;
+        try { packet = JSON.parse(String(event.data)); } catch { return; }
+        if (packet.id === 1) {
+          if (packet.error || !packet.result?.client) {
+            finish(new Error("DonationAlerts WebSocket authorization failed"));
+            return;
+          }
+          try {
+            const channel = `$alerts:donation_${profile.id}`;
+            const subscribeResponse = await fetch("https://www.donationalerts.com/api/v1/centrifuge/subscribe", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ channels: [channel], client: packet.result.client }),
+              signal: AbortSignal.timeout(12000)
+            });
+            if (!subscribeResponse.ok) throw new Error("DonationAlerts channel authorization failed (" + subscribeResponse.status + ")");
+            const subscription = await subscribeResponse.json();
+            const channelInfo = subscription.channels?.find(item => item.channel === channel) || subscription.channels?.[0];
+            if (!channelInfo?.channel || !channelInfo?.token) throw new Error("DonationAlerts did not return a channel token");
+            state.phase = "subscribing";
+            ws.send(JSON.stringify({ params: { channel: channelInfo.channel, token: channelInfo.token }, method: 1, id: 2 }));
+          } catch (error) {
+            finish(error);
+          }
+          return;
+        }
+        if (packet.id === 2) {
+          if (packet.error) {
+            finish(new Error("DonationAlerts channel subscription was rejected"));
+            return;
+          }
+          state.connected = true;
+          state.connecting = false;
+          state.phase = "connected";
+          state.error = null;
+          finish();
+          return;
+        }
+        if (packet.push?.pub?.data) {
+          const publication = packet.push.pub.data;
+          if (!publication.reason || publication.reason === "new") {
+            rememberDonation(key, publication.data || publication);
+          }
+        } else if (packet.push?.pub) {
+          const publication = packet.push.pub;
+          if (!publication.data?.reason || publication.data.reason === "new") {
+            rememberDonation(key, publication.data?.data || publication.data || publication);
+          }
+        } else if (packet.ping || Object.keys(packet).length === 0) {
+          try { if (ws.readyState === WebSocket.OPEN) ws.send("{}"); } catch {}
+        }
+      });
+      ws.addEventListener("error", () => finish(new Error("DonationAlerts WebSocket connection error")));
+      ws.addEventListener("close", () => {
+        state.connected = false;
+        state.connecting = false;
+        if (!state.error) state.phase = "disconnected";
+        state.retryAfter = Date.now() + 15000;
+      });
+    });
+    return state;
+  } catch (error) {
+    state.connected = false;
+    state.connecting = false;
+    state.phase = "error";
+    state.error = String(error?.message || error).slice(0, 220);
+    state.retryAfter = Date.now() + 15000;
+    try { state.ws?.close(); } catch {}
+    console.error("DonationAlerts connection error:", state.error);
+    return state;
+  }
+}
 
 async function startChatConnection(streamerId, twitchUserId) {
   const existing = chatConnections.get(streamerId);
@@ -597,6 +772,19 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && pathname === "/auth/donationalerts/callback") {
     return finishDonationAlertsOAuth(req, res, url);
+  }
+
+  if (req.method === "GET" && pathname === "/api/twitch/donationalerts/events") {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
+    const connection = await startDonationAlertsConnection(session.sub);
+    return sendJson(res, 200, {
+      ok: true,
+      connected: Boolean(connection?.connected),
+      phase: connection?.phase || "not_started",
+      error: connection?.error || null,
+      events: donationEvents.get(String(session.sub)) || []
+    });
   }
 
   if (req.method === "GET" && pathname === "/api/twitch/donationalerts/status") {
