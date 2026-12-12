@@ -211,6 +211,10 @@ export default function App() {
     window.location.assign(`${API_URL}/auth/twitch`);
   }
 
+  function connectDonationAlerts() {
+    window.location.assign(`${API_URL}/api/twitch/donationalerts/connect`);
+  }
+
   useEffect(() => {
     if (!twitchStatus.connected) return;
     let cancelled = false;
