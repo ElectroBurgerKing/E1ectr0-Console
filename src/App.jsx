@@ -266,6 +266,7 @@ export default function App() {
             name: message.name,
             color: message.color || "#a78bfa",
             message: message.message,
+            kind: message.kind || "message",
             time: message.time
           })));
         }
@@ -597,8 +598,33 @@ function Donations({donations, onTest}) {
 }
 
 function Chat({chat, onTest}) {
-  return <section className="panel full-panel"><div className="panel-heading"><div><h2>Сообщения чата</h2><p>Сообщения из Twitch в реальном времени</p></div><button className="primary-button small" onClick={onTest}>+ Тестовое сообщение</button></div>
-    <div className="chat-feed">{chat.map((m,i)=><div className="chat-bubble" key={i}><strong style={{color:m.color}}>{m.name}</strong><span>{m.message}</span><small>Получено из Twitch</small></div>)}</div>
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const messages = chat.filter(m => {
+    const kind = m.kind || "message";
+    const matches = filter === "all" || (filter === "deleted" ? kind === "deleted" || kind === "moderation" : kind === filter);
+    const query = search.trim().toLowerCase();
+    return matches && (!query || String(m.name + " " + m.message).toLowerCase().includes(query));
+  });
+  const count = kind => chat.filter(m => (m.kind || "message") === kind).length;
+  return <section className="panel full-panel chat-manager">
+    <div className="panel-heading"><div><h2>Центр сообщений</h2><p>Чат Twitch, удалённые сообщения и события модерации</p></div><button className="primary-button small" onClick={onTest}>+ Тестовое сообщение</button></div>
+    <div className="chat-manager-stats">
+      <div><b>{count("message")}</b><span>Сообщений</span></div>
+      <div><b>{count("deleted")}</b><span>Удалено</span></div>
+      <div><b>{count("moderation")}</b><span>Модерация</span></div>
+    </div>
+    <div className="chat-toolbar">
+      <div className="chat-filters">
+        {[["all","Все"],["message","Сообщения"],["deleted","Удалённые"],["moderation","Модерация"]].map(([value,label])=><button key={value} className={filter===value?"selected":""} onClick={()=>setFilter(value)}>{label}</button>)}
+      </div>
+      <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Поиск по автору или тексту…"/>
+    </div>
+    <div className="chat-feed">{messages.length ? messages.map((m,i)=><div className={"chat-bubble " + ((m.kind==="deleted"||m.kind==="moderation")?"chat-removed":"")} key={m.id || i}>
+      <div className="chat-message-head"><strong style={{color:m.color}}>{m.name}</strong><span className={"chat-kind "+(m.kind||"message")}>{m.kind==="deleted"?"УДАЛЕНО":m.kind==="moderation"?"МОДЕРАЦИЯ":"СООБЩЕНИЕ"}</span><time>{m.time ? new Date(m.time).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}) : ""}</time></div>
+      <span>{m.message}</span><small>{m.kind==="deleted"?"Сообщение удалено в Twitch":m.kind==="moderation"?"Событие модерации Twitch":"Получено из Twitch"}</small>
+    </div>) : <div className="empty-state">По этому фильтру сообщений пока нет.</div>}</div>
+    <p className="safe-note">История хранится в памяти текущего серверного процесса. Для получения удалений Twitch потребуется повторно авторизовать аккаунт с новым разрешением.</p>
   </section>;
 }
 
