@@ -121,67 +121,61 @@ const chatConnections = new Map();
 const chatMessages = new Map();
 const donationConnections = new Map();
 const donationEvents = new Map();
+let donationEventsTablePromise = null;
 
-async function getDonationAlertsAccessToken(streamerId) {
-  const result = await pool.query(
-    `SELECT * FROM donationalerts_credentials WHERE streamer_id = $1`,
-    [String(streamerId)]
-  );
-  const row = result.rows[0];
-  if (!row) return null;
-  let accessToken = decryptToken(row, "access_token");
-  const expiresAt = row.token_expires_at ? new Date(row.token_expires_at).getTime() : 0;
-  if (expiresAt && expiresAt < Date.now() + 60000) {
-    const refreshToken = decryptToken(row, "refresh_token");
-    const response = await fetch("https://www.donationalerts.com/oauth/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: refreshToken,
-        client_id: process.env.DONATIONALERTS_CLIENT_ID,
-        client_secret: process.env.DONATIONALERTS_CLIENT_SECRET,
-        scope: Array.isArray(row.scopes) ? row.scopes.join(" ") : "oauth-user-show oauth-donation-subscribe oauth-donation-index"
-      }),
-      signal: AbortSignal.timeout(12000)
+async function ensureDonationEventsTable() {
+  if (!pool) throw new Error("Database unavailable");
+  if (!donationEventsTablePromise) {
+    donationEventsTablePromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS donationalerts_events (
+        streamer_id TEXT NOT NULL,
+        donation_id TEXT NOT NULL,
+        donor_name TEXT NOT NULL,
+        message TEXT NOT NULL DEFAULT '',
+        amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'RUB',
+        event_time TEXT,
+        received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (streamer_id, donation_id)
+      )
+    `).catch(error => {
+      donationEventsTablePromise = null;
+      throw error;
     });
-    if (!response.ok) throw new Error("DonationAlerts token refresh failed (" + response.status + ")");
-    const tokens = await response.json();
-    if (!tokens.access_token) throw new Error("DonationAlerts did not return a refreshed access token");
-    accessToken = tokens.access_token;
-    const access = encryptToken(accessToken);
-    const refresh = encryptToken(tokens.refresh_token || refreshToken);
-    await pool.query(
-      `UPDATE donationalerts_credentials SET
-        access_token_ciphertext=$2, access_token_iv=$3, access_token_tag=$4,
-        refresh_token_ciphertext=$5, refresh_token_iv=$6, refresh_token_tag=$7,
-        token_expires_at=$8, updated_at=NOW()
-       WHERE streamer_id=$1`,
-      [
-        String(streamerId), access.ciphertext, access.iv, access.tag,
-        refresh.ciphertext, refresh.iv, refresh.tag,
-        new Date(Date.now() + Number(tokens.expires_in || 3600) * 1000)
-      ]
-    );
   }
-  return accessToken;
+  return donationEventsTablePromise;
 }
 
-function rememberDonation(streamerId, raw) {
+async function rememberDonation(streamerId, raw) {
   const donation = raw?.data && typeof raw.data === "object" ? raw.data : raw;
   if (!donation || donation.id == null) return;
-  const list = donationEvents.get(String(streamerId)) || [];
-  const id = String(donation.id);
-  if (list.some(item => String(item.id) === id)) return;
-  list.unshift({
-    id,
+  const key = String(streamerId);
+  const item = {
+    id: String(donation.id),
     name: String(donation.username || donation.name || "Анонимный зритель").slice(0, 100),
     message: String(donation.message || "").slice(0, 1000),
     amount: Number(donation.amount || 0),
     currency: String(donation.currency || "RUB").slice(0, 8),
-    time: donation.created_at || new Date().toISOString()
-  });
-  donationEvents.set(String(streamerId), list.slice(0, 50));
+    time: String(donation.created_at || new Date().toISOString())
+  };
+  try {
+    await ensureDonationEventsTable();
+    const saved = await pool.query(`
+      INSERT INTO donationalerts_events
+        (streamer_id, donation_id, donor_name, message, amount, currency, event_time)
+      VALUES ($1,$2,$3,$4,$5,$6,$7)
+      ON CONFLICT (streamer_id, donation_id) DO NOTHING
+      RETURNING donation_id
+    `, [key, item.id, item.name, item.message, item.amount, item.currency, item.time]);
+    if (!saved.rowCount) return;
+  } catch (error) {
+    console.error("Could not persist DonationAlerts event:", String(error?.message || error));
+  }
+  const list = donationEvents.get(key) || [];
+  if (!list.some(entry => String(entry.id) === item.id)) {
+    list.unshift(item);
+    donationEvents.set(key, list.slice(0, 50));
+  }
 }
 
 async function startDonationAlertsConnection(streamerId) {
@@ -194,6 +188,7 @@ async function startDonationAlertsConnection(streamerId) {
   donationConnections.set(key, state);
 
   try {
+    await ensureDonationEventsTable();
     const accessToken = await getDonationAlertsAccessToken(key);
     if (!accessToken) throw new Error("DonationAlerts credentials not found");
     const profileResponse = await fetch("https://www.donationalerts.com/api/v1/user/oauth", {
@@ -778,13 +773,35 @@ const server = http.createServer(async (req, res) => {
     const session = readSession(req);
     if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
     const connection = await startDonationAlertsConnection(session.sub);
-    return sendJson(res, 200, {
-      ok: true,
-      connected: Boolean(connection?.connected),
-      phase: connection?.phase || "not_started",
-      error: connection?.error || null,
-      events: donationEvents.get(String(session.sub)) || []
-    });
+    try {
+      await ensureDonationEventsTable();
+      const savedEvents = await pool.query(
+        `SELECT donation_id AS id, donor_name AS name, message, amount, currency,
+                COALESCE(event_time, received_at::text) AS time
+         FROM donationalerts_events
+         WHERE streamer_id = $1
+         ORDER BY received_at DESC
+         LIMIT 50`,
+        [String(session.sub)]
+      );
+      const events = savedEvents.rows;
+      donationEvents.set(String(session.sub), events);
+      return sendJson(res, 200, {
+        ok: true,
+        connected: Boolean(connection?.connected),
+        phase: connection?.phase || "not_started",
+        error: connection?.error || null,
+        events
+      });
+    } catch (error) {
+      console.error("Could not load DonationAlerts events:", String(error?.message || error));
+      return sendJson(res, 503, {
+        ok: false,
+        connected: Boolean(connection?.connected),
+        phase: connection?.phase || "storage_error",
+        error: "Не удалось загрузить историю донатов"
+      });
+    }
   }
 
   if (req.method === "GET" && pathname === "/api/twitch/donationalerts/status") {
