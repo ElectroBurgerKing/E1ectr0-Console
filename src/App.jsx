@@ -54,12 +54,21 @@ export default function App() {
     window.setTimeout(() => setToast(""), 2600);
   }
 
-  function prepareAlertSound(enabled) {
-    if (!enabled || typeof window === "undefined") return;
+  async function prepareAlertSound(enabled = true) {
+    if (!enabled || typeof window === "undefined") return false;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
+    if (!AudioContextClass) return false;
     if (!audioContextRef.current) audioContextRef.current = new AudioContextClass();
-    if (audioContextRef.current.state === "suspended") audioContextRef.current.resume().catch(() => {});
+    try {
+      if (audioContextRef.current.state === "suspended") await audioContextRef.current.resume();
+      return audioContextRef.current.state === "running";
+    } catch { return false; }
+  }
+
+  async function testAlertSound() {
+    const ready = await prepareAlertSound(true);
+    if (ready) playAlertSound();
+    else notify("Не удалось включить звук. Проверь громкость и разрешения сайта.");
   }
 
   function playAlertSound() {
@@ -246,7 +255,7 @@ export default function App() {
           {page === "overview" && <Overview donations={donations} chat={chat} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/>}
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
-          {page === "alerts" && <Alerts sound={sound} setSound={setSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} onTest={addTestDonation}/>}
+          {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} onTest={addTestDonation}/>}
           {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch}/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
@@ -315,13 +324,13 @@ function Chat({chat, onTest}) {
   </section>;
 }
 
-function Alerts({sound, setSound, chatAlerts, setChatAlerts, onTest}) {
+function Alerts({sound, setSound, onTestSound, chatAlerts, setChatAlerts, onTest}) {
   return <div className="two-columns">
     <section className="panel"><div className="panel-heading"><div><h2>Настройки уведомлений</h2><p>Управление событиями</p></div><Bell size={20} className="heading-icon"/></div>
-      <label className="toggle-row"><span><b>Звук уведомлений</b><small>Воспроизводить звук при новом событии</small></span><input type="checkbox" checked={sound} onChange={e=>{setSound(e.target.checked); prepareAlertSound(e.target.checked);}}/></label>
+      <label className="toggle-row"><span><b>Звук уведомлений</b><small>Воспроизводить звук при новом событии</small></span><input type="checkbox" checked={sound} onChange={e=>setSound(e.target.checked)}/></label>
       <label className="toggle-row"><span><b>Уведомления о донатах</b><small>Показывать новые поступления</small></span><input type="checkbox" defaultChecked/></label>
       <label className="toggle-row"><span><b>Сообщения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" checked={chatAlerts} onChange={e=>setChatAlerts(e.target.checked)}/></label>
-      <button className="primary-button" onClick={onTest}><Bell size={17}/> Проверить уведомление</button>
+      <div className="alert-actions"><button className="primary-button" onClick={onTestSound}><Volume2 size={17}/> Проверить звук</button><button className="secondary-button" onClick={onTest}><Bell size={17}/> Тестовый донат</button></div>
     </section>
     <section className="panel preview-panel"><div className="panel-heading"><div><h2>Предпросмотр</h2><p>Так будет выглядеть событие</p></div></div><div className="alert-preview"><div className="preview-crown"><Crown/></div><span className="preview-kicker">НОВАЯ ПОДДЕРЖКА</span><strong>DarkPhoenix</strong><b>задонатил 500 ₽</b><p>Спасибо за классный стрим! 💜</p></div><p className="preview-caption">Это только предпросмотр в панели, не оверлей в эфире.</p></section>
   </div>;
