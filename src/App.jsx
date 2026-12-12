@@ -54,6 +54,11 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [theme, setTheme] = useState("neon");
+  const [accent, setAccent] = useState(() => localStorage.getItem("e1ectr0_accent") || "#9b72ff");
+  useEffect(() => {
+    localStorage.setItem("e1ectr0_accent", accent);
+    document.documentElement.style.setProperty("--user-accent", accent);
+  }, [accent]);
   const [settingsReady, setSettingsReady] = useState(false);
   const [twitchStatus, setTwitchStatus] = useState({ connected: false, configured: false, user: null });
   const [twitchLoading, setTwitchLoading] = useState(true);
@@ -437,7 +442,7 @@ export default function App() {
         <div className="content">
           <div className="welcome-row">
             <div>
-              <div className="eyebrow"><Sparkles size={14}/> CONSOLE COMPANION · VERSION 1.0</div>
+              <div className="eyebrow"><Sparkles size={14}/> E1ECTR0 CREATOR HUB · VERSION 0.5.0</div>
               <h1>{page === "overview" ? "Привет, E1ectr0!" : current?.[1]}</h1>
               <p className="muted">{page === "overview" ? "Твоя панель управления стримом — всё важное в одном месте." : pageDescription(page)}</p>
             </div>
@@ -449,7 +454,7 @@ export default function App() {
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
-          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
+          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
           {page === "updates" && <UpdatesPage/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
@@ -742,27 +747,68 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
   </div>;
 }
 
-function Appearance({theme, setTheme}) {
+function Appearance({theme, setTheme, accent, setAccent}) {
   const themes = [
-    ["neon","Neon Gaming","Фиолетовый неон и сияние киберпространства"],
-    ["minimal","Minimal Dark","Чистый интерфейс без лишних эффектов"],
-    ["forest","Emerald Forest","Глубокие зелёные оттенки"],
-    ["winter","Winter Snow","Зимняя атмосфера, мягкое свечение и падающий снег"],
-    ["cyberpunk","Cyberpunk 2077","Неоновые акценты и ночной город"],
-    ["tactical","Tactical FPS","Строгий графит и тактический лайм"],
-    ["battle","Battle Royale","Энергичные синие и фиолетовые оттенки"],
-    ["sunset","Vice Sunset","Тёплый закат, розовый и бирюзовый"]
+    ["neon","Neon Gaming","Фиолетовый неон · универсальная тема","🎮"],
+    ["minimal","Minimal Dark","Чистый интерфейс без лишнего шума","◼"],
+    ["forest","Emerald Forest","Глубокий зелёный · спокойная атмосфера","🌿"],
+    ["winter","Winter Snow","Лёд, мягкое свечение и снег","❄"],
+    ["cyberpunk","Night City","Розовый неон и электрический синий","🌆"],
+    ["tactical","Tactical FPS","Графит и тактический лайм","⌖"],
+    ["battle","Battle Royale","Энергичный синий и фиолетовый","⚡"],
+    ["sunset","Vice Sunset","Закат, розовый и бирюзовый","🌅"]
   ];
-  return <section className="panel appearance-panel">
-    <div className="panel-heading"><div><h2>Мастерская оформления</h2><p>Выбирай атмосферу для своей консоли</p></div><Palette size={20} className="heading-icon"/></div>
-    <div className="appearance-feature"><div><span className="eyebrow"><Sparkles size={13}/> PERSONALIZE YOUR SPACE</span><h3>Твоя консоль — твой стиль.</h3><p>Темы меняют цвета интерфейса, карточек, кнопок и фоновые эффекты. Выбор сохраняется автоматически.</p></div><div className="appearance-feature-orb">E1</div></div>
-    <div className="theme-grid expanded-theme-grid">
-      {themes.map(([id,name,description])=><button key={id} className={`theme-option theme-${id} ${theme===id?"selected":""}`} onClick={()=>setTheme(id)}><div className="theme-swatch"><span/></div><strong>{name}</strong><small>{description}</small>{theme===id&&<span className="theme-selected"><CheckCircle2 size={15}/> Выбрана</span>}</button>)}
-    </div>
-    <div className="notice"><Sparkles size={18}/><p>Зимняя тема включает анимированный снег. Другие игровые стили меняют цветовую атмосферу панели без тяжёлых изображений, чтобы сайт быстро работал на телефоне.</p></div>
-  </section>;
+  const [presetName,setPresetName]=useState("");
+  const [presets,setPresets]=useState(()=>{try{return JSON.parse(localStorage.getItem("e1ectr0_appearance_presets")||"[]")}catch{return[]}});
+  const gameModes=[
+    {name:"FORTNITE",theme:"battle",accent:"#54c9ff",symbol:"⚡"},
+    {name:"COUNTER-STRIKE",theme:"tactical",accent:"#b5d65b",symbol:"⌖"},
+    {name:"CYBERPUNK",theme:"cyberpunk",accent:"#f472d0",symbol:"✦"},
+    {name:"GTA / VICE CITY",theme:"sunset",accent:"#ff9a9e",symbol:"☀"},
+    {name:"WINTER MODE",theme:"winter",accent:"#78d8ff",symbol:"❄"},
+    {name:"MINIMAL",theme:"minimal",accent:"#b6b3c7",symbol:"◈"}
+  ];
+  function savePreset(){
+    const name=presetName.trim(); if(!name)return;
+    const next=[{id:Date.now(),name,theme,accent},...presets].slice(0,12);
+    setPresets(next);localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(next));setPresetName("");
+  }
+  function applyPreset(p){setTheme(p.theme);setAccent(p.accent)}
+  function removePreset(id){const next=presets.filter(p=>p.id!==id);setPresets(next);localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(next))}
+  return <div className="appearance-workspace">
+    <section className="appearance-hero">
+      <div className="appearance-hero-copy">
+        <span className="eyebrow"><Sparkles size={13}/> E1ECTR0 CREATOR LAB · PERSONALIZATION</span>
+        <h2>Сделай консоль <em>своей.</em></h2>
+        <p>Один центр управления внешним видом: выбери атмосферу игры, настрой акцент и сохрани собственные профили.</p>
+        <div className="appearance-hero-actions"><span className="appearance-live-dot"/> Изменения применяются сразу</div>
+      </div>
+      <div className="appearance-hero-art" aria-hidden="true"><div className="art-ring"/><div className="art-core">E1<span>CREATOR</span></div><i/><b/></div>
+    </section>
+    <section className="panel appearance-section">
+      <div className="panel-heading"><div><h2>Игровые режимы</h2><p>Быстрые стили, вдохновлённые играми и жанрами</p></div><Gamepad2 size={20} className="heading-icon"/></div>
+      <div className="game-mode-grid">{gameModes.map(m=><button key={m.name} className={`game-mode-card mode-${m.theme}`} onClick={()=>{setTheme(m.theme);setAccent(m.accent)}}><span className="mode-orb">{m.symbol}</span><strong>{m.name}</strong><small>{themes.find(t=>t[0]===m.theme)?.[1]}</small>{theme===m.theme&&<span className="mode-active"><CheckCircle2 size={13}/> Активен</span>}</button>)}</div>
+    </section>
+    <section className="panel appearance-section">
+      <div className="panel-heading"><div><h2>Основные темы</h2><p>Выбери цветовую атмосферу панели</p></div><Palette size={20} className="heading-icon"/></div>
+      <div className="theme-grid expanded-theme-grid">{themes.map(([id,name,description,mark])=><button key={id} className={`theme-option theme-${id} ${theme===id?"selected":""}`} onClick={()=>setTheme(id)}><div className="theme-swatch"><span>{mark}</span></div><strong>{name}</strong><small>{description}</small>{theme===id&&<span className="theme-selected"><CheckCircle2 size={15}/> Выбрана</span>}</button>)}</div>
+    </section>
+    <section className="panel appearance-section">
+      <div className="panel-heading"><div><h2>Твой фирменный цвет</h2><p>Настрой акцент интерфейса под свой канал</p></div><Sparkles size={20} className="heading-icon"/></div>
+      <div className="accent-editor">
+        <div className="accent-preview"><span style={{background:accent,boxShadow:`0 0 28px ${accent}88`}}/><div><b>Персональный акцент</b><small>Кнопки, активные элементы и подсветка</small></div></div>
+        <label className="accent-picker"><input type="color" value={accent} onChange={e=>setAccent(e.target.value)}/><span>Выбрать цвет</span><code>{accent.toUpperCase()}</code></label>
+        <div className="accent-swatches">{["#9b72ff","#54c9ff","#f472d0","#b5d65b","#ff9a9e","#f5b942","#46d6b3","#f3f4f6"].map(color=><button key={color} aria-label={`Цвет ${color}`} className={accent.toLowerCase()===color?"active":""} style={{background:color}} onClick={()=>setAccent(color)}/>)}</div>
+      </div>
+    </section>
+    <section className="panel appearance-section">
+      <div className="panel-heading"><div><h2>Мои профили оформления</h2><p>Сохраняй наборы и переключайся между ними в один клик</p></div><Crown size={20} className="heading-icon"/></div>
+      <div className="preset-create"><input value={presetName} onChange={e=>setPresetName(e.target.value)} maxLength={24} placeholder="Название профиля, например «Мой Fortnite»"/><button className="primary-button" onClick={savePreset} disabled={!presetName.trim()}><CheckCircle2 size={16}/> Сохранить профиль</button></div>
+      {presets.length?<div className="saved-presets">{presets.map(p=><div className="saved-preset" key={p.id}><span className="preset-color" style={{background:p.accent}}/><div><b>{p.name}</b><small>{themes.find(t=>t[0]===p.theme)?.[1]||p.theme} · {p.accent}</small></div><button className="secondary-button small" onClick={()=>applyPreset(p)}>Применить</button><button className="preset-delete" aria-label="Удалить профиль" onClick={()=>removePreset(p.id)}><X size={15}/></button></div>)}</div>:<div className="preset-empty"><Sparkles size={18}/><span>Пока нет сохранённых профилей. Настрой тему и цвет, затем сохрани первый набор.</span></div>}
+      <p className="storage-note">Профили пока хранятся в браузере на этом устройстве. Серверная синхронизация профилей будет отдельным этапом; подключения и данные стрима не затрагиваются.</p>
+    </section>
+  </div>;
 }
-
 function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, donationalertsStatus, donationalertsLoading, donationalertsEventsStatus, onConnectDonationAlerts}) {
   const connected = Boolean(twitchStatus?.connected);
   const configured = Boolean(twitchStatus?.configured);
@@ -803,17 +849,16 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, don
 }
 
 function UpdatesPage() {
-  const updates = [
-    { version: "0.4.0", date: "13 декабря 2026", title: "Большое обновление оформления", items: ["Добавлена мастерская оформления с восемью темами.", "Добавлена зимняя тема Winter Snow с анимированными снежинками.", "Добавлены стили Cyberpunk, Tactical FPS, Battle Royale и Vice Sunset.", "Выбранная тема сохраняется в настройках аккаунта на устройстве.", "Обновлены карточки выбора тем и описание возможностей."] },
-    { version: "0.3.0", date: "12 декабря 2026", title: "Звуковая студия", items: ["Добавлены пять встроенных звуков уведомлений.", "Можно отдельно выбрать звук для чата и донатов.", "Добавлена загрузка пользовательского аудиофайла с устройства.", "Добавлена настройка громкости и предпрослушивание сигналов.", "Настройки звуков сохраняются на этом устройстве."] },
-    { version: "0.2.0", date: "12 декабря 2026", title: "Уведомления Twitch и оформление", items: ["Добавлены анимированные уведомления о сообщениях чата.", "Добавлена страница «Что нового».", "Добавлена зелёная тема Emerald Forest.", "Демонстрационные донаты убраны из истории по умолчанию."] },
-    { version: "0.1.0", date: "11 декабря 2026", title: "Первое подключение Twitch", items: ["Добавлена авторизация Twitch через OAuth.", "Подключён приём сообщений через EventSub.", "Настройки темы и звука сохраняются в базе данных."] }
+  const updates=[
+    {version:"0.5.0",date:"13 декабря 2026",title:"Creator Lab — большая персонализация",items:["Полностью обновлена мастерская оформления.","Добавлены игровые режимы Fortnite, Counter-Strike, Cyberpunk и Vice City.","Добавлен выбор собственного акцентного цвета.","Добавлено сохранение и применение собственных профилей оформления.","Переработаны визуальные состояния и адаптация панели."]},
+    {version:"0.4.0",date:"13 декабря 2026",title:"Большое обновление оформления",items:["Добавлена мастерская оформления с восемью темами.","Добавлена зимняя тема Winter Snow с анимированными снежинками.","Добавлены стили Cyberpunk, Tactical FPS, Battle Royale и Vice Sunset."]},
+    {version:"0.3.0",date:"12 декабря 2026",title:"Звуковая студия",items:["Добавлены встроенные звуки уведомлений.","Можно отдельно выбрать звук для чата и донатов.","Добавлена загрузка пользовательского аудиофайла и настройка громкости."]},
+    {version:"0.2.0",date:"12 декабря 2026",title:"Уведомления Twitch",items:["Добавлены уведомления о сообщениях чата.","Добавлены настройки оформления и звука."]},
+    {version:"0.1.0",date:"11 декабря 2026",title:"Первое подключение Twitch",items:["Добавлена авторизация Twitch через OAuth.","Подключён приём сообщений через EventSub."]}
   ];
   return <section className="panel full-panel updates-panel">
-    <div className="panel-heading"><div><h2>Что нового</h2><p>История обновлений E1ectr0 Console</p></div><Newspaper size={20} className="heading-icon"/></div>
-    {updates.map(update => <article className="update-entry" key={update.version}>
-      <div className="update-meta"><span>ВЕРСИЯ {update.version}</span><small>{update.date}</small></div>
-      <h3>{update.title}</h3><ul>{update.items.map(item => <li key={item}>{item}</li>)}</ul>
-    </article>)}
+    <div className="updates-hero"><span className="eyebrow"><Sparkles size={13}/> PRODUCT JOURNAL</span><h2>Каждое обновление — шаг вперёд.</h2><p>Следи за развитием E1ectr0 Console и новыми инструментами для авторов трансляций.</p><span className="updates-current">ТЕКУЩАЯ ВЕРСИЯ · 0.5.0</span></div>
+    <div className="panel-heading"><div><h2>История обновлений</h2><p>Изменения платформы по версиям</p></div><Newspaper size={20} className="heading-icon"/></div>
+    {updates.map((u,i)=><article className={`update-entry ${i===0?"latest-update":""}`} key={u.version}><div className="update-meta"><span>ВЕРСИЯ {u.version}</span><small>{u.date}</small></div><h3>{u.title}</h3><ul>{u.items.map(item=><li key={item}>{item}</li>)}</ul></article>)}
   </section>;
 }
