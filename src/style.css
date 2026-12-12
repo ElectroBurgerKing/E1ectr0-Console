@@ -337,3 +337,49 @@ body{background:#070812}
 .forest .connection-hub{background:linear-gradient(135deg,#10251c,#0b1c15);border-color:#24543d}
 .forest .connection-tile.is-connected{border-color:rgba(52,211,153,.28)}
 @media(max-width:650px){.connection-hub{padding:15px}.connection-hub-heading h2{font-size:15px}.connection-hub-grid{grid-template-columns:1fr;gap:8px}.connection-tile{padding:12px;gap:9px}.connection-tile-state{font-size:8px}.control-shortcuts{display:grid;grid-template-columns:1fr}.control-shortcuts button{justify-content:flex-start;padding:11px}}
+
+/* Expanded E1ectr0 themes */
+.appearance-feature{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px;margin:4px 0 20px;border:1px solid #55417e66;border-radius:16px;background:radial-gradient(ellipse at 85% 50%,#7142ad38,transparent 38%),linear-gradient(120deg,#17132a,#101525)}
+.appearance-feature h3{margin:9px 0 6px;color:#f5f0ff;font-size:21px;letter-spacing:-.7px}
+.appearance-feature p{max-width:470px;margin:0;color:#a49bb8;font-size:11px;line-height:1.6}
+.appearance-feature-orb{width:72px;height:72px;flex:0 0 72px;display:grid;place-items:center;border:1px solid #a78bfa88;border-radius:22px;background:linear-gradient(145deg,#8b5cf633,#22d3ee22);color:#e5d7ff;font-size:25px;font-weight:900;box-shadow:0 0 35px #8b5cf633}
+.expanded-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.expanded-theme-grid .theme-option{position:relative;min-height:145px;text-align:left}
+.expanded-theme-grid .theme-option.selected{border-color:#a78bfa;box-shadow:0 0 0 1px #a78bfa44,0 8px 28px #8b5cf51c}
+.theme-selected{display:flex;align-items:center;gap:5px;color:#a78bfa;font-size:9px;font-weight:800;margin-top:8px}
+.theme-winter .theme-swatch{background:radial-gradient(circle at 75% 15%,#bdeeff,#102b4b 52%,#091424)}
+.theme-winter .theme-swatch span{width:72%;height:28px;border:1px solid #a8e8ff;border-radius:8px;background:#dff8ff22;box-shadow:0 0 18px #76d9ff}
+.theme-cyberpunk .theme-swatch{background:linear-gradient(120deg,#250e36,#061f35)}
+.theme-cyberpunk .theme-swatch span{width:72%;height:28px;border:1px solid #f472d0;border-radius:8px;background:#f472d022;box-shadow:0 0 18px #f472d0}
+.theme-tactical .theme-swatch{background:linear-gradient(120deg,#1b2524,#080e12)}
+.theme-tactical .theme-swatch span{width:72%;height:28px;border:1px solid #b5d65b;border-radius:8px;background:#b5d65b22;box-shadow:0 0 14px #b5d65b66}
+.theme-battle .theme-swatch{background:linear-gradient(120deg,#13295a,#27104c)}
+.theme-battle .theme-swatch span{width:72%;height:28px;border:1px solid #54c9ff;border-radius:8px;background:#54c9ff22;box-shadow:0 0 16px #54c9ff}
+.theme-sunset .theme-swatch{background:linear-gradient(120deg,#401c48,#123c55)}
+.theme-sunset .theme-swatch span{width:72%;height:28px;border:1px solid #ff9a9e;border-radius:8px;background:#ff9a9e22;box-shadow:0 0 16px #ff9a9e}
+.app.winter{background:radial-gradient(ellipse at 70% -10%,#16446a 0,transparent 44%),linear-gradient(145deg,#071524,#0a1d32 55%,#081321);color:#e9f6ff}
+.winter .sidebar{background:#091a2b;border-color:#1b3c58}
+.winter .brand-mark{background:linear-gradient(145deg,#4eb8e8,#4779c7);box-shadow:0 0 24px #55c8ff55}
+.winter .nav-item.active{background:linear-gradient(100deg,#43bce833,#6b9bff18);border-color:#58c6ff55;box-shadow:inset 3px 0 #72d9ff}
+.winter .nav-item.active svg,.winter .eyebrow,.winter .text-button{color:#8edfff}
+.winter .stat-card,.winter .panel{background:linear-gradient(145deg,#10263b,#0b1c2d);border-color:#244963}
+.winter .primary-button{background:linear-gradient(110deg,#258dc1,#526fd0);border-color:#69c9f3;box-shadow:0 5px 18px #258dc133}
+.winter .status-pill{color:#a7e9ff;border-color:#368db866;background:#17618a22}
+.winter .notice{border-color:#326b91;background:linear-gradient(100deg,#17618a33,#16354b22);color:#a7e9ff}
+.winter .notice strong{color:#e1f8ff}
+.winter .notice-icon,.winter .event-avatar{background:#258dc12a;color:#8edfff}
+.winter .game-alert{border-color:#62cfff;background:linear-gradient(125deg,#0b2940f5,#122947f5);box-shadow:0 12px 45px #0009,0 0 28px #35bfff55}
+.winter .game-alert:before{background:linear-gradient(#a7efff,#719bff)}
+.winter .game-alert-top{color:#a7e9ff}
+.winter .game-alert-tag{border-color:#327ca6;color:#b8eaff}
+.winter .connection-hub{background:linear-gradient(135deg,#102b41,#0b1d30);border-color:#285577}
+.winter .connection-tile{background:#07192a88;border-color:#31536d}
+.winter .appearance-feature{background:radial-gradient(ellipse at 85% 50%,#4bbce633,transparent 38%),linear-gradient(120deg,#102b41,#0b1d30);border-color:#326b91}
+.winter .appearance-feature-orb{border-color:#8edfff;background:linear-gradient(145deg,#7ddcff33,#809dff22);box-shadow:0 0 35px #55c8ff33}
+.snowfall{pointer-events:none;position:fixed;inset:0;z-index:30;overflow:hidden}
+.snowfall i{position:absolute;top:-12px;width:5px;height:5px;border-radius:50%;background:#e8f8ff;opacity:.8;box-shadow:0 0 8px #bceaff;animation:snow-drop linear infinite}
+.snowfall i:nth-child(1){left:4%;animation-duration:12s;animation-delay:-4s}.snowfall i:nth-child(2){left:9%;width:3px;height:3px;animation-duration:17s;animation-delay:-11s}.snowfall i:nth-child(3){left:16%;animation-duration:14s;animation-delay:-8s}.snowfall i:nth-child(4){left:23%;width:4px;height:4px;animation-duration:19s;animation-delay:-2s}.snowfall i:nth-child(5){left:31%;animation-duration:13s;animation-delay:-10s}.snowfall i:nth-child(6){left:38%;width:3px;height:3px;animation-duration:16s;animation-delay:-6s}.snowfall i:nth-child(7){left:44%;animation-duration:18s;animation-delay:-13s}.snowfall i:nth-child(8){left:51%;width:4px;height:4px;animation-duration:15s;animation-delay:-3s}.snowfall i:nth-child(9){left:57%;animation-duration:20s;animation-delay:-15s}.snowfall i:nth-child(10){left:63%;width:3px;height:3px;animation-duration:13s;animation-delay:-5s}.snowfall i:nth-child(11){left:69%;animation-duration:17s;animation-delay:-9s}.snowfall i:nth-child(12){left:74%;width:4px;height:4px;animation-duration:14s;animation-delay:-12s}.snowfall i:nth-child(13){left:79%;animation-duration:19s;animation-delay:-7s}.snowfall i:nth-child(14){left:84%;width:3px;height:3px;animation-duration:15s;animation-delay:-1s}.snowfall i:nth-child(15){left:89%;animation-duration:18s;animation-delay:-14s}.snowfall i:nth-child(16){left:95%;width:4px;height:4px;animation-duration:13s;animation-delay:-6s}.snowfall i:nth-child(17){left:12%;animation-duration:21s;animation-delay:-17s}.snowfall i:nth-child(18){left:47%;width:3px;height:3px;animation-duration:16s;animation-delay:-4s}.snowfall i:nth-child(19){left:72%;animation-duration:22s;animation-delay:-18s}.snowfall i:nth-child(20){left:98%;width:3px;height:3px;animation-duration:14s;animation-delay:-10s}
+@keyframes snow-drop{0%{transform:translate3d(0,-5vh,0);opacity:0}10%{opacity:.85}50%{transform:translate3d(22px,52vh,0)}100%{transform:translate3d(-18px,110vh,0);opacity:.12}}
+.app.winter .snowfall{z-index:3}
+@media(prefers-reduced-motion:reduce){.snowfall i{animation:none;display:none}}
+@media(max-width:650px){.expanded-theme-grid{grid-template-columns:1fr}.appearance-feature{padding:16px}.appearance-feature h3{font-size:17px}.appearance-feature-orb{width:55px;height:55px;flex-basis:55px}}
