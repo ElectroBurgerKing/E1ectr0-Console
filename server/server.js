@@ -13,6 +13,7 @@ const PORT = Number(process.env.PORT || 3000);
 const FRONTEND_ORIGIN = "https://e1ectr0-console.layero.app";
 const SESSION_COOKIE = "e1ectr0_twitch_session";
 const STATE_COOKIE = "e1ectr0_twitch_state";
+const DA_STATE_COOKIE = "e1ectr0_da_state";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 const pool = process.env.DATABASE_URL
   ? new Pool({
@@ -434,6 +435,101 @@ async function finishTwitchOAuth(req, res, url) {
   }
 }
 
+
+async function finishDonationAlertsOAuth(req, res, url) {
+  const frontend = FRONTEND_ORIGIN + "/";
+  const clearCookie = `${DA_STATE_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/auth/donationalerts/callback; Max-Age=0`;
+  const returnedState = url.searchParams.get("state");
+  const savedState = parseCookies(req)[DA_STATE_COOKIE];
+  const code = url.searchParams.get("code");
+  if (!code || !returnedState || !savedState || !safeEqual(returnedState, savedState)) {
+    return redirect(res, frontend + "?donationalerts=state_error", [clearCookie]);
+  }
+  try {
+    const [payload, signature] = returnedState.split(".");
+    if (!payload || !signature || !safeEqual(signature, sign(payload))) throw new Error("Invalid state signature");
+    const stateData = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!stateData.streamerId || !stateData.exp || stateData.exp < Date.now()) throw new Error("Expired state");
+    const clientId = process.env.DONATIONALERTS_CLIENT_ID;
+    const clientSecret = process.env.DONATIONALERTS_CLIENT_SECRET;
+    const redirectUri = process.env.DONATIONALERTS_REDIRECT_URI;
+    if (!clientId || !clientSecret || !redirectUri || !pool) throw new Error("DonationAlerts is not configured");
+
+    const tokenResponse = await fetch("https://www.donationalerts.com/oauth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        code
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!tokenResponse.ok) throw new Error("DonationAlerts token exchange failed");
+    const tokens = await tokenResponse.json();
+    if (!tokens.access_token || !tokens.refresh_token) throw new Error("DonationAlerts did not return tokens");
+
+    const profileResponse = await fetch("https://www.donationalerts.com/api/v1/user/oauth", {
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!profileResponse.ok) throw new Error("DonationAlerts profile lookup failed");
+    const profile = (await profileResponse.json()).data;
+    if (!profile?.id) throw new Error("DonationAlerts profile was empty");
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS donationalerts_credentials (
+        streamer_id TEXT PRIMARY KEY,
+        donation_user_id TEXT NOT NULL,
+        username TEXT,
+        access_token_ciphertext TEXT NOT NULL,
+        access_token_iv TEXT NOT NULL,
+        access_token_tag TEXT NOT NULL,
+        refresh_token_ciphertext TEXT NOT NULL,
+        refresh_token_iv TEXT NOT NULL,
+        refresh_token_tag TEXT NOT NULL,
+        token_expires_at TIMESTAMPTZ,
+        scopes JSONB NOT NULL DEFAULT '[]'::jsonb,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    const access = encryptToken(tokens.access_token);
+    const refresh = encryptToken(tokens.refresh_token);
+    await pool.query(`
+      INSERT INTO donationalerts_credentials (
+        streamer_id, donation_user_id, username,
+        access_token_ciphertext, access_token_iv, access_token_tag,
+        refresh_token_ciphertext, refresh_token_iv, refresh_token_tag,
+        token_expires_at, scopes
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)
+      ON CONFLICT (streamer_id) DO UPDATE SET
+        donation_user_id=EXCLUDED.donation_user_id,
+        username=EXCLUDED.username,
+        access_token_ciphertext=EXCLUDED.access_token_ciphertext,
+        access_token_iv=EXCLUDED.access_token_iv,
+        access_token_tag=EXCLUDED.access_token_tag,
+        refresh_token_ciphertext=EXCLUDED.refresh_token_ciphertext,
+        refresh_token_iv=EXCLUDED.refresh_token_iv,
+        refresh_token_tag=EXCLUDED.refresh_token_tag,
+        token_expires_at=EXCLUDED.token_expires_at,
+        scopes=EXCLUDED.scopes,
+        updated_at=NOW()
+    `, [
+      String(stateData.streamerId), String(profile.id), profile.name || "",
+      access.ciphertext, access.iv, access.tag,
+      refresh.ciphertext, refresh.iv, refresh.tag,
+      new Date(Date.now() + Number(tokens.expires_in || 0) * 1000),
+      JSON.stringify(tokens.scope || [])
+    ]);
+    return redirect(res, frontend + "?donationalerts=connected", [clearCookie]);
+  } catch (error) {
+    console.error("DonationAlerts OAuth failed:", String(error?.message || error));
+    return redirect(res, frontend + "?donationalerts=failed", [clearCookie]);
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
   if (origin === FRONTEND_ORIGIN) {
@@ -473,6 +569,58 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && pathname === "/auth/twitch/callback") {
     return finishTwitchOAuth(req, res, url);
+  }
+
+
+  if (req.method === "GET" && pathname === "/api/twitch/donationalerts/connect") {
+    const session = readSession(req);
+    if (!session) return redirect(res, FRONTEND_ORIGIN + "/?donationalerts=twitch_required");
+    if (!process.env.DONATIONALERTS_CLIENT_ID || !process.env.DONATIONALERTS_CLIENT_SECRET ||
+        !process.env.DONATIONALERTS_REDIRECT_URI || !process.env.TWITCH_OAUTH_STATE_SECRET ||
+        !process.env.TWITCH_TOKEN_ENCRYPTION_KEY || !pool) {
+      return redirect(res, FRONTEND_ORIGIN + "/?donationalerts=not_configured");
+    }
+    const payload = Buffer.from(JSON.stringify({
+      streamerId: session.sub, exp: Date.now() + 10 * 60 * 1000, nonce: randomBytes(16).toString("hex")
+    })).toString("base64url");
+    const state = payload + "." + sign(payload);
+    const authorize = new URL("https://www.donationalerts.com/oauth/authorize");
+    authorize.searchParams.set("client_id", process.env.DONATIONALERTS_CLIENT_ID);
+    authorize.searchParams.set("redirect_uri", process.env.DONATIONALERTS_REDIRECT_URI);
+    authorize.searchParams.set("response_type", "code");
+    authorize.searchParams.set("scope", "oauth-user-show oauth-donation-subscribe oauth-donation-index");
+    authorize.searchParams.set("state", state);
+    return redirect(res, authorize.toString(), [
+      `${DA_STATE_COOKIE}=${encodeURIComponent(state)}; HttpOnly; Secure; SameSite=Lax; Path=/auth/donationalerts/callback; Max-Age=600`
+    ]);
+  }
+
+  if (req.method === "GET" && pathname === "/auth/donationalerts/callback") {
+    return finishDonationAlertsOAuth(req, res, url);
+  }
+
+  if (req.method === "GET" && pathname === "/api/twitch/donationalerts/status") {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
+    const configured = Boolean(process.env.DONATIONALERTS_CLIENT_ID &&
+      process.env.DONATIONALERTS_CLIENT_SECRET && process.env.DONATIONALERTS_REDIRECT_URI && pool);
+    if (!configured) return sendJson(res, 200, { ok: true, configured: false, connected: false });
+    try {
+      const result = await pool.query(
+        "SELECT donation_user_id, username FROM donationalerts_credentials WHERE streamer_id = $1",
+        [String(session.sub)]
+      );
+      const row = result.rows[0];
+      return sendJson(res, 200, {
+        ok: true, configured: true, connected: Boolean(row),
+        user: row ? { id: row.donation_user_id, name: row.username } : null
+      });
+    } catch (error) {
+      if (String(error?.message || "").includes("does not exist")) {
+        return sendJson(res, 200, { ok: true, configured: true, connected: false });
+      }
+      return sendJson(res, 500, { ok: false, error: "DonationAlerts status unavailable" });
+    }
   }
 
   if (req.method === "GET" && pathname === "/api/twitch/status") {
