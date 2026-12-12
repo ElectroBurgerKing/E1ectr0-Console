@@ -1173,20 +1173,20 @@ const server = http.createServer(async (req, res) => {
           const token = randomBytes(24).toString("base64url");
           result = await pool.query(
             "INSERT INTO overlay_public_configs (streamer_id, public_token, config) VALUES ($1, $2, $3::jsonb) RETURNING public_token, config",
-            [String(session.sub), token, JSON.stringify({template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true})]
+            [String(session.sub), token, JSON.stringify({template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true,showAmount:true,showMessage:true,showChatName:true})]
           );
         }
         return sendJson(res, 200, {ok:true, token:result.rows[0].public_token, config:result.rows[0].config});
       }
       const body = await readJsonBody(req);
       const config = body.config || {};
-      const allowed = ["neon","minimal","arcade"];
+      const allowed = ["neon","minimal","arcade","glass","holo","compact"];
       const positions = ["top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"];
       if (!allowed.includes(config.template) || !positions.includes(config.position) ||
           !Number.isFinite(Number(config.scale)) || Number(config.scale)<70 || Number(config.scale)>140 ||
           !Number.isFinite(Number(config.duration)) || Number(config.duration)<3 || Number(config.duration)>15 ||
           typeof config.accent !== "string" || !/^#[0-9a-fA-F]{6}$/.test(config.accent) ||
-          typeof config.donations !== "boolean" || typeof config.chat !== "boolean") {
+          typeof config.donations !== "boolean" || typeof config.chat !== "boolean" ||\n          (config.showAmount !== undefined && typeof config.showAmount !== "boolean") ||\n          (config.showMessage !== undefined && typeof config.showMessage !== "boolean") ||\n          (config.showChatName !== undefined && typeof config.showChatName !== "boolean")) {
         return sendJson(res, 400, {ok:false,error:"Invalid overlay configuration"});
       }
       const result = await pool.query(
