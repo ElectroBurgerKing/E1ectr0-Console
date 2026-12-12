@@ -2,6 +2,7 @@ import http from "node:http";
 import pg from "pg";
 import {
   createCipheriv,
+  createDecipheriv,
   createHmac,
   randomBytes,
   timingSafeEqual
