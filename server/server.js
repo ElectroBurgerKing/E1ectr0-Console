@@ -938,6 +938,32 @@ async function finishDonationAlertsOAuth(req, res, url) {
   }
 }
 
+
+let overlayConfigTablePromise = null;
+async function ensureOverlayConfigTable() {
+  if (!pool) throw new Error("Database unavailable");
+  if (!overlayConfigTablePromise) {
+    overlayConfigTablePromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS overlay_public_configs (
+        streamer_id TEXT PRIMARY KEY,
+        public_token TEXT NOT NULL UNIQUE,
+        config JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `).catch(error => { overlayConfigTablePromise = null; throw error; });
+  }
+  return overlayConfigTablePromise;
+}
+
+async function readJsonBody(req, maxBytes = 8192) {
+  let raw = "";
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > maxBytes) throw new Error("Payload too large");
+  }
+  return JSON.parse(raw || "{}");
+}
+
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
   if (origin === FRONTEND_ORIGIN) {
@@ -1064,6 +1090,69 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, configured: true, connected: false });
       }
       return sendJson(res, 500, { ok: false, error: "DonationAlerts status unavailable" });
+    }
+  }
+
+
+  if (pathname === "/api/overlay/config" && (req.method === "GET" || req.method === "PUT")) {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
+    try {
+      await ensureOverlayConfigTable();
+      if (req.method === "GET") {
+        let result = await pool.query("SELECT public_token, config FROM overlay_public_configs WHERE streamer_id = $1", [String(session.sub)]);
+        if (!result.rows[0]) {
+          const token = randomBytes(24).toString("base64url");
+          result = await pool.query(
+            "INSERT INTO overlay_public_configs (streamer_id, public_token, config) VALUES ($1, $2, $3::jsonb) RETURNING public_token, config",
+            [String(session.sub), token, JSON.stringify({template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true})]
+          );
+        }
+        return sendJson(res, 200, {ok:true, token:result.rows[0].public_token, config:result.rows[0].config});
+      }
+      const body = await readJsonBody(req);
+      const config = body.config || {};
+      const allowed = ["neon","minimal","arcade"];
+      const positions = ["top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"];
+      if (!allowed.includes(config.template) || !positions.includes(config.position) ||
+          !Number.isFinite(Number(config.scale)) || Number(config.scale)<70 || Number(config.scale)>140 ||
+          !Number.isFinite(Number(config.duration)) || Number(config.duration)<3 || Number(config.duration)>15 ||
+          typeof config.accent !== "string" || !/^#[0-9a-fA-F]{6}$/.test(config.accent) ||
+          typeof config.donations !== "boolean" || typeof config.chat !== "boolean") {
+        return sendJson(res, 400, {ok:false,error:"Invalid overlay configuration"});
+      }
+      const result = await pool.query(
+        "UPDATE overlay_public_configs SET config = $2::jsonb, updated_at = NOW() WHERE streamer_id = $1 RETURNING public_token",
+        [String(session.sub), JSON.stringify(config)]
+      );
+      if (!result.rows[0]) return sendJson(res, 404, {ok:false,error:"Overlay not initialized"});
+      return sendJson(res, 200, {ok:true, saved:true, token:result.rows[0].public_token});
+    } catch (error) {
+      console.error("Overlay config error:", String(error?.message || error));
+      return sendJson(res, 500, {ok:false,error:"Не удалось сохранить настройки оверлея"});
+    }
+  }
+
+  if (req.method === "GET" && pathname.startsWith("/api/overlay/public/")) {
+    const token = pathname.slice("/api/overlay/public/".length);
+    if (!/^[A-Za-z0-9_-]{24,64}$/.test(token)) return sendJson(res, 404, {ok:false,error:"Overlay not found"});
+    try {
+      await ensureOverlayConfigTable();
+      const result = await pool.query("SELECT streamer_id, config FROM overlay_public_configs WHERE public_token = $1", [token]);
+      const row = result.rows[0];
+      if (!row) return sendJson(res, 404, {ok:false,error:"Overlay not found"});
+      await ensureDonationEventsTable();
+      const donations = await pool.query(
+        "SELECT donation_id AS id, donor_name AS name, message, amount, currency, COALESCE(event_time, received_at::text) AS time FROM donationalerts_events WHERE streamer_id = $1 ORDER BY received_at DESC LIMIT 10",
+        [String(row.streamer_id)]
+      );
+      return sendJson(res, 200, {
+        ok:true, config:row.config, donations:donations.rows,
+        chat:(chatMessages.get(String(row.streamer_id)) || []).slice(0,10)
+      });
+    } catch (error) {
+      console.error("Public overlay error:", String(error?.message || error));
+      return sendJson(res, 503, {ok:false,error:"Overlay data unavailable"});
     }
   }
 
