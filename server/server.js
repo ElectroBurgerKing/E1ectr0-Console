@@ -548,7 +548,7 @@ const server = http.createServer(async (req, res) => {
         const settings = await readSettings(deviceId);
         return sendJson(res, 200, {
           ok: true,
-          theme: settings.theme === "minimal-dark" ? "minimal" : "neon",
+          theme: settings.theme === "minimal-dark" ? "minimal" : settings.theme === "forest" ? "forest" : "neon",
           sound: settings.sound_enabled
         });
       }
@@ -560,11 +560,11 @@ const server = http.createServer(async (req, res) => {
       }
       const body = JSON.parse(raw || "{}");
       if (!validDeviceId(body.deviceId) ||
-          !["neon", "minimal"].includes(body.theme) ||
+          !["neon", "minimal", "forest"].includes(body.theme) ||
           typeof body.sound !== "boolean") {
         return sendJson(res, 400, { ok: false, error: "Invalid settings" });
       }
-      await saveSettings(body.deviceId, body.theme === "minimal" ? "minimal-dark" : "neon", body.sound);
+      await saveSettings(body.deviceId, body.theme === "minimal" ? "minimal-dark" : body.theme, body.sound);
       return sendJson(res, 200, { ok: true, saved: true });
     } catch {
       return sendJson(res, 500, { ok: false, error: "Settings operation failed" });
