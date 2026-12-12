@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Activity, Bell, MessageCircle, Heart, Palette, Settings, LayoutDashboard, TrendingUp, Users, Eye,
-  Gamepad2, Radio, CircleDollarSign, Send, Volume2, VolumeX, Link2,
+  Gamepad2, Radio, CircleDollarSign, Send, Volume2, VolumeX, Link2, BookmarkPlus,
   ChevronRight, Crown, Sparkles, CheckCircle2, Clock3, Menu, X, Newspaper
 } from "lucide-react";
 
@@ -23,6 +23,7 @@ const initialChat = [];
 const nav = [
   ["overview", "Обзор", LayoutDashboard],
   ["analytics", "Аналитика", TrendingUp],
+  ["moments", "Моменты эфира", BookmarkPlus],
   ["donations", "Донаты", Heart],
   ["chat", "Чат", MessageCircle],
   ["alerts", "Уведомления", Bell],
@@ -76,6 +77,10 @@ export default function App() {
   const [analyticsData, setAnalyticsData] = useState(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [analyticsError, setAnalyticsError] = useState("");
+  const [streamMarkers, setStreamMarkers] = useState([]);
+  const [markersLoading, setMarkersLoading] = useState(false);
+  const [markerNote, setMarkerNote] = useState("");
+  const [markerSaving, setMarkerSaving] = useState(false);
 
   function notify(message) {
     setToast(message);
@@ -258,6 +263,40 @@ export default function App() {
   function connectDonationAlerts() {
     window.location.assign(`${API_URL}/api/twitch/donationalerts/connect`);
   }
+
+  async function addStreamMarker() {
+    if (!twitchStatus.connected) return notify("Сначала подключи Twitch");
+    setMarkerSaving(true);
+    try {
+      const response = await fetch(`${API_URL}/api/twitch/markers`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: markerNote, streamTitle: twitchStatus.stream?.title || "",
+          gameName: twitchStatus.stream?.gameName || "", viewerCount: twitchStatus.stream?.viewerCount || 0 })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Не удалось сохранить момент");
+      setStreamMarkers(previous => [data.marker, ...previous].slice(0, 50));
+      setMarkerNote("");
+      notify("Момент эфира сохранён");
+    } catch (error) { notify(error.message || "Не удалось сохранить момент"); }
+    finally { setMarkerSaving(false); }
+  }
+
+  useEffect(() => {
+    if (page !== "moments" || !twitchStatus.connected) return;
+    let active = true;
+    setMarkersLoading(true);
+    fetch(`${API_URL}/api/twitch/markers`, { credentials: "include" })
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok) throw new Error(data.error || "Не удалось загрузить моменты");
+        if (active) setStreamMarkers(Array.isArray(data.markers) ? data.markers : []);
+      })
+      .catch(error => { if (active) notify(error.message || "Не удалось загрузить моменты"); })
+      .finally(() => { if (active) setMarkersLoading(false); });
+    return () => { active = false; };
+  }, [page, twitchStatus.connected]);
 
   useEffect(() => {
     if (!twitchStatus.connected) return;
@@ -456,12 +495,13 @@ export default function App() {
             <div className={`stream-state ${twitchStatus?.stream?.isLive ? "is-live" : ""}`}><span className="state-dot"/> {twitchStatus?.stream?.isLive ? `В ЭФИРЕ · ${Number(twitchStatus.stream.viewerCount || 0).toLocaleString("ru-RU")} зрителей` : twitchStatus?.stream?.error ? "Статус эфира недоступен" : "Сейчас не в эфире"}</div>
           </div>
 
+          {page === "moments" && <MomentsPage markers={streamMarkers} loading={markersLoading} note={markerNote} setNote={setMarkerNote} onAdd={addStreamMarker} saving={markerSaving} twitchStatus={twitchStatus}/>}
           {page === "analytics" && <AnalyticsPage data={analyticsData} loading={analyticsLoading} error={analyticsError} hours={analyticsHours} setHours={setAnalyticsHours} connected={twitchStatus.connected}/>}
           {page === "overview" && <Overview donations={donations} chat={chat} twitchStatus={twitchStatus} donationalertsStatus={donationalertsStatus} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/> }
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
-          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} wallpaper={wallpaper} setWallpaper={setWallpaper} motion={motion} setMotion={setMotion} overlayConfig={overlayConfig} setOverlayConfig={setOverlayConfig} deviceId={getDeviceId()}/>}
+          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} wallpaper={wallpaper} setWallpaper={setWallpaper} motion={motion} setMotion={setMotion} overlayConfig={overlayConfig} setOverlayConfig={setOverlayConfig} deviceId={getDeviceId()} twitchConnected={twitchStatus.connected} twitchLogin={twitchStatus.user?.login}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
           {page === "updates" && <UpdatesPage/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
@@ -759,7 +799,7 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
   </div>;
 }
 
-function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper, motion, setMotion, overlayConfig, setOverlayConfig, deviceId}) {
+function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper, motion, setMotion, overlayConfig, setOverlayConfig, deviceId, twitchConnected, twitchLogin}) {
   const themes = [
     ["neon","Neon Gaming","Фиолетовый неон · универсальная тема","🎮"],
     ["minimal","Minimal Dark","Чистый интерфейс без лишнего шума","◼"],
@@ -776,18 +816,18 @@ function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper
   const [profileSync,setProfileSync]=useState("Загружаем профили…");
   useEffect(()=>{
     let active=true;
-    fetch(`${API_URL}/api/appearance/profiles?deviceId=${encodeURIComponent(deviceId)}`)
+    fetch(twitchConnected ? `${API_URL}/api/twitch/appearance/profiles` : `${API_URL}/api/appearance/profiles?deviceId=${encodeURIComponent(deviceId)}`, {credentials:"include"})
       .then(async response=>{if(!response.ok)throw new Error("Не удалось загрузить профили");return response.json()})
       .then(data=>{if(!active)return;if(data.ok&&Array.isArray(data.profiles)){setPresets(data.profiles.slice(0,8));localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(data.profiles.slice(0,8)));setProfileSync("Профили синхронизированы с сервером")}else setProfileSync("Локальные профили")})
       .catch(()=>{if(active)setProfileSync("Работаем с профилями этого устройства")})
       .finally(()=>{if(active)setProfilesLoaded(true)});
     return()=>{active=false};
-  },[deviceId]);
+  },[deviceId,twitchConnected]);
   useEffect(()=>{
     if(!profilesLoaded)return;
     const timer=window.setTimeout(()=>{
-      fetch(API_URL+"/api/appearance/profiles",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({deviceId,profiles:presets})})
-        .then(response=>{if(!response.ok)throw new Error("save failed");setProfileSync("Сохранено в аккаунте устройства")})
+      fetch(twitchConnected ? API_URL+"/api/twitch/appearance/profiles" : API_URL+"/api/appearance/profiles",{method:"PUT",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(twitchConnected ? {profiles:presets} : {deviceId,profiles:presets})})
+        .then(response=>{if(!response.ok)throw new Error("save failed");setProfileSync(twitchConnected ? `Синхронизировано с Twitch · ${twitchLogin || "аккаунт"}` : "Сохранено на этом устройстве")})
         .catch(()=>setProfileSync("Не удалось синхронизировать — сохранено локально"));
     },650);
     return()=>window.clearTimeout(timer);
@@ -844,7 +884,7 @@ function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper
       <div className="panel-heading"><div><h2>Мои профили оформления</h2><p>Сохраняй наборы и переключайся между ними в один клик</p></div><Crown size={20} className="heading-icon"/></div>
       <div className="preset-create"><input value={presetName} onChange={e=>setPresetName(e.target.value)} maxLength={24} placeholder="Название профиля, например «Мой Fortnite»"/><button className="primary-button" onClick={savePreset} disabled={!presetName.trim()}><CheckCircle2 size={16}/> Сохранить профиль</button></div>
       {presets.length?<div className="saved-presets">{presets.map(p=><div className="saved-preset" key={p.id}><span className="preset-color" style={{background:p.accent}}/><div><b>{p.name}</b><small>{themes.find(t=>t[0]===p.theme)?.[1]||p.theme} · {p.accent}</small></div><button className="secondary-button small" onClick={()=>applyPreset(p)}>Применить</button><button className="preset-delete" aria-label="Удалить профиль" onClick={()=>removePreset(p.id)}><X size={15}/></button></div>)}</div>:<div className="preset-empty"><Sparkles size={18}/><span>Пока нет сохранённых профилей. Настрой тему и цвет, затем сохрани первый набор.</span></div>}
-      <p className="storage-note">{profileSync}. Профили привязаны к этому устройству; для переноса между устройствами позже добавим вход и привязку к Twitch.</p>
+      <p className="storage-note">{profileSync}. {twitchConnected ? "Профили привязаны к твоему Twitch-аккаунту и доступны после входа на другом устройстве." : "Без входа в Twitch профили сохраняются отдельно на этом устройстве."}</p>
     </section>
   </div>;
 }
@@ -879,7 +919,7 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, don
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>Профиль проекта</h2><p>Информация о рабочем пространстве</p></div><Settings size={20} className="heading-icon"/></div>
       <div className="profile-line"><span>Название</span><b>E1ectr0 Console</b></div>
-      <div className="profile-line"><span>Версия</span><b>0.2.0 · Beta</b></div>
+      <div className="profile-line"><span>Версия</span><b>0.7.0 · Beta</b></div>
       <div className="profile-line"><span>Устройство</span><b>PS4 · Direct stream</b></div>
       <div className="profile-line"><span>Режим</span><b>Beta · Twitch подключён</b></div>
       <button className="secondary-button" onClick={()=>notify("Дополнительные настройки появятся позже")}><Settings size={16}/> Дополнительные настройки</button>
@@ -887,8 +927,29 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, don
   </div>;
 }
 
+function MomentsPage({markers,loading,note,setNote,onAdd,saving,twitchStatus}) {
+  const live = Boolean(twitchStatus?.stream?.isLive);
+  return <div className="moments-workspace">
+    <section className="moments-hero panel"><div className="moments-hero-copy">
+      <span className="eyebrow"><BookmarkPlus size={13}/> STREAM TOOLKIT</span>
+      <h2>Сохраняй важные моменты.</h2>
+      <p>Отмечай интересные эпизоды прямо во время эфира, чтобы потом быстро найти их при просмотре записи и монтаже.</p>
+      <div className={live ? "moments-live-status live" : "moments-live-status"}><i/>{live ? "Трансляция идёт" : "Сейчас нет активной трансляции"}</div>
+    </div><div className="moments-orb"><BookmarkPlus size={38}/><span>MARK</span></div></section>
+    <section className="panel moments-create"><div className="panel-heading"><div><h2>Новая отметка</h2><p>Оставь короткую заметку — можно и без текста</p></div><BookmarkPlus size={20} className="heading-icon"/></div>
+      <textarea value={note} onChange={event=>setNote(event.target.value)} maxLength={180} placeholder="Например: удачный момент, смешной эпизод, важная победа…"/>
+      <div className="moments-create-footer"><small>{note.length}/180 · {live ? `${twitchStatus.stream?.viewerCount || 0} зрителей сейчас` : "Можно отметить и вне эфира"}</small><button className="primary-button" onClick={onAdd} disabled={saving || !twitchStatus?.connected}>{saving ? "Сохраняем…" : <><BookmarkPlus size={15}/> Отметить момент</>}</button></div>
+      {!twitchStatus?.connected && <p className="safe-note">Сначала подключи Twitch в разделе «Настройки».</p>}
+    </section>
+    <section className="panel moments-history"><div className="panel-heading"><div><h2>История моментов</h2><p>Последние 50 отметок твоего канала</p></div><span className="tag">{markers.length} СОХРАНЕНО</span></div>
+      {loading ? <div className="empty-state">Загружаем историю…</div> : markers.length ? <div className="moment-list">{markers.map(marker=><article className="moment-row" key={marker.id}><div className="moment-icon"><BookmarkPlus size={16}/></div><div className="moment-main"><b>{marker.note || "Момент без заметки"}</b><small>{marker.streamTitle || "Без названия трансляции"}{marker.gameName ? ` · ${marker.gameName}` : ""}</small><small>{new Date(marker.createdAt).toLocaleString("ru-RU")} · {marker.viewerCount || 0} зрителей</small></div></article>)}</div> : <div className="moments-empty"><BookmarkPlus size={24}/><b>Пока нет отметок</b><span>Во время эфира нажми «Отметить момент», чтобы сохранить его здесь.</span></div>}
+    </section><p className="safe-note">Отметка сохраняет время и контекст в E1ectr0 Console. Она не создаёт клип и не ставит официальный Twitch Stream Marker.</p>
+  </div>;
+}
+
 function UpdatesPage() {
   const updates=[
+    {version:"0.7.0",date:"13 декабря 2026",title:"Twitch-профили и моменты эфира",items:["Профили оформления синхронизируются с Twitch-аккаунтом после входа.","Добавлен инструмент «Моменты эфира» для сохранения важных моментов с заметками.","В отметку сохраняются название трансляции, категория и число зрителей на момент записи.","История хранится на сервере и доступна после повторного входа."]},
     {version:"0.6.0",date:"13 декабря 2026",title:"Профили стримера и новая студия оверлеев",items:["Добавлено серверное сохранение профилей оформления для этого устройства.","Добавлены три стиля оверлея: Crystal Glass, Hologram и Compact HUD.","Добавлены отдельные переключатели суммы доната, текста сообщения и имени автора чата.","Настройки видимости применяются к публичному оверлею.","Расширена серверная проверка и сохранение конфигурации оверлея."]},
     {version:"0.5.0",date:"13 декабря 2026",title:"Creator Lab — большая персонализация",items:["Полностью обновлена мастерская оформления.","Добавлены игровые режимы Fortnite, Counter-Strike, Cyberpunk и Vice City.","Добавлен выбор собственного акцентного цвета.","Добавлено сохранение и применение собственных профилей оформления.","Добавлена загрузка собственного фонового изображения.","Добавлено управление анимациями интерфейса и перенос фирменного цвета в оверлей.","Переработаны визуальные состояния и адаптация панели."]},
     {version:"0.4.0",date:"13 декабря 2026",title:"Большое обновление оформления",items:["Добавлена мастерская оформления с восемью темами.","Добавлена зимняя тема Winter Snow с анимированными снежинками.","Добавлены стили Cyberpunk, Tactical FPS, Battle Royale и Vice Sunset."]},
@@ -897,7 +958,7 @@ function UpdatesPage() {
     {version:"0.1.0",date:"11 декабря 2026",title:"Первое подключение Twitch",items:["Добавлена авторизация Twitch через OAuth.","Подключён приём сообщений через EventSub."]}
   ];
   return <section className="panel full-panel updates-panel">
-    <div className="updates-hero"><span className="eyebrow"><Sparkles size={13}/> PRODUCT JOURNAL</span><h2>Каждое обновление — шаг вперёд.</h2><p>Следи за развитием E1ectr0 Console и новыми инструментами для авторов трансляций.</p><span className="updates-current">ТЕКУЩАЯ ВЕРСИЯ · 0.6.0</span></div>
+    <div className="updates-hero"><span className="eyebrow"><Sparkles size={13}/> PRODUCT JOURNAL</span><h2>Каждое обновление — шаг вперёд.</h2><p>Следи за развитием E1ectr0 Console и новыми инструментами для авторов трансляций.</p><span className="updates-current">ТЕКУЩАЯ ВЕРСИЯ · 0.7.0</span></div>
     <div className="panel-heading"><div><h2>История обновлений</h2><p>Изменения платформы по версиям</p></div><Newspaper size={20} className="heading-icon"/></div>
     {updates.map((u,i)=><article className={`update-entry ${i===0?"latest-update":""}`} key={u.version}><div className="update-meta"><span>ВЕРСИЯ {u.version}</span><small>{u.date}</small></div><h3>{u.title}</h3><ul>{u.items.map(item=><li key={item}>{item}</li>)}</ul></article>)}
   </section>;
