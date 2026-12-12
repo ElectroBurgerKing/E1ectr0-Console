@@ -100,6 +100,102 @@ function encryptToken(token) {
   };
 }
 
+function decryptToken(row, prefix) {
+  const key = Buffer.from(process.env.TWITCH_TOKEN_ENCRYPTION_KEY || "", "base64");
+  if (key.length !== 32) throw new Error("Token encryption key is not configured correctly");
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    key,
+    Buffer.from(row[prefix + "_iv"], "base64")
+  );
+  decipher.setAuthTag(Buffer.from(row[prefix + "_tag"], "base64"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(row[prefix + "_ciphertext"], "base64")),
+    decipher.final()
+  ]).toString("utf8");
+}
+
+const chatConnections = new Map();
+const chatMessages = new Map();
+
+async function startChatConnection(streamerId, twitchUserId) {
+  if (chatConnections.has(streamerId)) return;
+  const result = await pool.query(
+    `SELECT access_token_ciphertext, access_token_iv, access_token_tag
+     FROM streamer_credentials WHERE streamer_id = $1`,
+    [streamerId]
+  );
+  const row = result.rows[0];
+  if (!row) return;
+  const accessToken = decryptToken(row, "access_token");
+  const ws = new WebSocket("wss://eventsub.wss.twitch.tv/ws");
+  const state = { ws, connected: false, connecting: true };
+  chatConnections.set(streamerId, state);
+
+  ws.addEventListener("message", async (message) => {
+    let packet;
+    try { packet = JSON.parse(String(message.data)); } catch { return; }
+    const type = packet.metadata?.message_type;
+    if (type === "session_welcome") {
+      state.connecting = false;
+      state.connected = true;
+      const sessionId = packet.payload?.session?.id;
+      if (!sessionId) return;
+      try {
+        const response = await fetch("https://api.twitch.tv/helix/eventsub/subscriptions", {
+          method: "POST",
+          headers: {
+            "Client-ID": process.env.TWITCH_CLIENT_ID,
+            "Authorization": `Bearer ${accessToken}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            type: "channel.chat.message",
+            version: "1",
+            condition: { broadcaster_user_id: twitchUserId, user_id: twitchUserId },
+            transport: { method: "websocket", session_id: sessionId }
+          }),
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!response.ok) {
+          const detail = await response.text();
+          state.error = `Twitch subscription failed (${response.status}): ${detail.slice(0, 300)}`;
+          console.error(state.error);
+        } else {
+          state.subscribed = true;
+          console.log("Twitch chat EventSub subscription enabled");
+        }
+      } catch (error) {
+        state.error = "Twitch EventSub subscription request failed";
+        console.error(state.error, error);
+      }
+    } else if (type === "notification" &&
+               packet.payload?.subscription?.type === "channel.chat.message") {
+      const event = packet.payload.event;
+      if (!event) return;
+      const list = chatMessages.get(streamerId) || [];
+      list.unshift({
+        id: event.message_id || `${Date.now()}-${Math.random()}`,
+        name: event.ch chatter_user_name || event.chatter_user_login || "Twitch viewer",
+        color: event.color || "#a78bfa",
+        message: event.message?.text || "",
+        time: new Date().toISOString()
+      });
+      chatMessages.set(streamerId, list.slice(0, 100));
+    } else if (type === "session_reconnect") {
+      state.reconnectUrl = packet.payload?.session?.reconnect_url;
+    }
+  });
+
+  ws.addEventListener("close", () => {
+    chatConnections.delete(streamerId);
+  });
+  ws.addEventListener("error", () => {
+    state.error = "Twitch chat WebSocket connection error";
+  });
+}
+
+
 function validDeviceId(value) {
   return typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -304,15 +400,35 @@ const server = http.createServer(async (req, res) => {
     );
     const session = readSession(req);
     if (!session) return sendJson(res, 200, { ok: true, connected: false, configured });
+    try { await startChatConnection(session.sub, session.twitchUserId); } catch (error) {
+      console.error("Could not start Twitch chat connection", error);
+    }
+    const chatState = chatConnections.get(session.sub);
     return sendJson(res, 200, {
       ok: true,
       configured,
       connected: true,
+      chatConnected: Boolean(chatState?.connected && chatState?.subscribed),
+      chatError: chatState?.error || null,
       user: {
         id: session.twitchUserId,
         login: session.login,
         displayName: session.displayName
       }
+    });
+  }
+
+  if (req.method === "GET" && pathname === "/api/twitch/messages") {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 401, { ok: false, error: "Not connected" });
+    try { await startChatConnection(session.sub, session.twitchUserId); } catch (error) {
+      console.error("Could not start Twitch chat connection", error);
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      connected: Boolean(chatConnections.get(session.sub)?.connected &&
+                         chatConnections.get(session.sub)?.subscribed),
+      messages: chatMessages.get(session.sub) || []
     });
   }
 
