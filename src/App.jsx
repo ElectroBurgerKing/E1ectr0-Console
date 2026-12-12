@@ -816,6 +816,7 @@ function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper
   const [profileSync,setProfileSync]=useState("Загружаем профили…");
   useEffect(()=>{
     let active=true;
+    setProfilesLoaded(false);
     fetch(twitchConnected ? `${API_URL}/api/twitch/appearance/profiles` : `${API_URL}/api/appearance/profiles?deviceId=${encodeURIComponent(deviceId)}`, {credentials:"include"})
       .then(async response=>{if(!response.ok)throw new Error("Не удалось загрузить профили");return response.json()})
       .then(data=>{if(!active)return;if(data.ok&&Array.isArray(data.profiles)){setPresets(data.profiles.slice(0,8));localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(data.profiles.slice(0,8)));setProfileSync("Профили синхронизированы с сервером")}else setProfileSync("Локальные профили")})
