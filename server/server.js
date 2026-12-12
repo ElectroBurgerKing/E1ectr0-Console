@@ -384,9 +384,15 @@ async function startDonationAlertsConnection(streamerId) {
 
 async function startChatConnection(streamerId, twitchUserId) {
   const existing = chatConnections.get(streamerId);
-  if (existing && existing.ws?.readyState !== WebSocket.CLOSED) return;
+  if (existing) {
+    const socketOpen = existing.ws?.readyState === WebSocket.OPEN;
+    if (existing.connecting || (existing.connected && existing.subscribed && socketOpen)) return;
+    if (existing.retryAfter && Date.now() < existing.retryAfter) return;
+    try { existing.ws?.close(); } catch {}
+    chatConnections.delete(streamerId);
+  }
 
-  const state = { ws: null, connected: false, connecting: true, subscribed: false, phase: "loading_token", error: null };
+  const state = { ws: null, connected: false, connecting: true, subscribed: false, phase: "loading_token", error: null, retryAfter: 0 };
   chatConnections.set(streamerId, state);
 
   try {
@@ -475,6 +481,7 @@ async function startChatConnection(streamerId, twitchUserId) {
             const detail = await response.text();
             state.phase = "subscription_error";
             state.error = `Twitch отклонил подписку (${response.status}): ${detail.slice(0, 300)}`;
+            state.retryAfter = Date.now() + 15000;
             console.error(state.error);
           } else {
             clearTimeout(subscriptionTimer);
@@ -487,6 +494,7 @@ async function startChatConnection(streamerId, twitchUserId) {
           clearTimeout(subscriptionTimer);
           state.phase = "subscription_error";
           state.error = "Не удалось отправить запрос подписки Twitch: " + String(error?.message || error).slice(0, 180);
+          state.retryAfter = Date.now() + 15000;
           console.error(state.error);
         }
       } else if (type === "notification" &&
@@ -521,6 +529,11 @@ async function startChatConnection(streamerId, twitchUserId) {
           state.error = `WebSocket Twitch закрыл соединение (код ${event.code || "не указан"}).`;
         }
         chatConnections.delete(streamerId);
+        setTimeout(() => {
+          if (!chatConnections.has(streamerId)) startChatConnection(streamerId, twitchUserId).catch(error => {
+            console.error("Twitch chat reconnect failed:", String(error?.message || error));
+          });
+        }, 5000);
       }
     });
 
@@ -528,7 +541,9 @@ async function startChatConnection(streamerId, twitchUserId) {
       state.connecting = false;
       state.phase = "websocket_error";
       state.error = "Ошибка WebSocket при подключении к Twitch EventSub.";
+      state.retryAfter = Date.now() + 5000;
       console.error(state.error);
+      try { ws.close(); } catch {}
     });
   } catch (error) {
     state.connecting = false;
