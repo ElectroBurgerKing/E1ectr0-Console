@@ -657,6 +657,27 @@ function Alerts({sound, setSound, onTestSound, chatAlerts, setChatAlerts, chatSo
 
 
 function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) {
+  const [publicToken,setPublicToken] = useState("");
+  const [syncReady,setSyncReady] = useState(false);
+  const [syncState,setSyncState] = useState("Загружаем настройки с сервера…");
+  const overlayUrl = publicToken ? window.location.origin + "/overlay.html?token=" + encodeURIComponent(publicToken) : "";
+  useEffect(() => {
+    let active = true;
+    fetch(API_URL + "/api/twitch/overlay/config", {credentials:"include"})
+      .then(async response => { if(!response.ok) throw new Error(response.status===401?"Сначала подключи Twitch в настройках.":"Не удалось получить ссылку оверлея."); return response.json(); })
+      .then(data => { if(!active)return; setPublicToken(data.token); if(data.config)setConfig(prev=>({...prev,...data.config})); setSyncReady(true); setSyncState("Настройки загружены"); })
+      .catch(error => { if(active){setSyncReady(false);setSyncState(error.message);} });
+    return () => {active=false;};
+  }, []);
+  useEffect(() => {
+    if(!syncReady || !publicToken)return;
+    const timer=setTimeout(()=>{
+      fetch(API_URL + "/api/twitch/overlay/config", {method:"PUT",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({config})})
+        .then(response=>{if(!response.ok)throw new Error("Сохранение не удалось");setSyncState("Сохранено на сервере");})
+        .catch(()=>setSyncState("Не удалось сохранить — проверь подключение Twitch"));
+    },450);
+    return ()=>clearTimeout(timer);
+  },[config,syncReady,publicToken]);
   const update = (key,value) => setConfig(prev => ({...prev,[key]:value}));
   const sample = demo === "chat"
     ? {label:"TWITCH CHAT",name:chat[0]?.name || "ConsoleViewer",text:chat[0]?.message || "Всем привет! Отличный стрим 💜",amount:""}
@@ -676,7 +697,7 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
         <label className="toggle-row"><span><b>Оповещения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" checked={config.chat} onChange={e=>update("chat",e.target.checked)}/></label>
       </div>
       <div className="overlay-test-actions"><button className="primary-button" onClick={()=>{setDemo("donation");onNotify("Тест доната показан в предпросмотре");}}><Heart size={16}/> Тест доната</button><button className="secondary-button" onClick={()=>{setDemo("chat");onNotify("Тест чата показан в предпросмотре");}}><MessageCircle size={16}/> Тест чата</button></div>
-      <p className="safe-note">Настройки пока локальные для этого браузера. Публичная ссылка и подключение к Twitch Extension появятся на следующем этапе.</p>
+      <div className="public-overlay-box"><div><b>Публичная ссылка оверлея</b><small>{syncState}</small></div>{overlayUrl ? <><input readOnly value={overlayUrl}/><button className="secondary-button" onClick={()=>{navigator.clipboard?.writeText(overlayUrl).then(()=>onNotify("Ссылка оверлея скопирована")).catch(()=>onNotify("Не удалось скопировать ссылку"));}}>Копировать ссылку</button></> : <p className="safe-note">Подключи Twitch в разделе «Настройки», чтобы создать личную ссылку.</p>}</div><p className="safe-note">Ссылка открывает прозрачную страницу с уведомлениями. Не публикуй её открыто: любой, у кого есть ссылка, сможет просматривать события оверлея.</p>
     </section>
     <section className="panel overlay-preview-panel">
       <div className="panel-heading"><div><h2>Живой предпросмотр</h2><p>Проверь расположение и читаемость уведомления</p></div><span className="tag online">PREVIEW</span></div>
