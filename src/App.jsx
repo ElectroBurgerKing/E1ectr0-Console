@@ -55,6 +55,13 @@ export default function App() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [theme, setTheme] = useState("neon");
   const [accent, setAccent] = useState(() => localStorage.getItem("e1ectr0_accent") || "#9b72ff");
+  const [wallpaper, setWallpaper] = useState(() => localStorage.getItem("e1ectr0_wallpaper") || "");
+  const [motion, setMotion] = useState(() => localStorage.getItem("e1ectr0_motion") !== "false");
+  useEffect(() => {
+    try { if (wallpaper) localStorage.setItem("e1ectr0_wallpaper", wallpaper); else localStorage.removeItem("e1ectr0_wallpaper"); } catch {}
+    document.documentElement.style.setProperty("--user-wallpaper", wallpaper ? `url("${wallpaper}")` : "none");
+  }, [wallpaper]);
+  useEffect(() => { localStorage.setItem("e1ectr0_motion", String(motion)); }, [motion]);
   useEffect(() => {
     localStorage.setItem("e1ectr0_accent", accent);
     document.documentElement.style.setProperty("--user-accent", accent);
@@ -408,7 +415,7 @@ export default function App() {
   const PageIcon = current?.[2] || LayoutDashboard;
 
   return (
-    <div className={`app ${theme}`}>
+    <div className={`app ${theme} ${wallpaper ? "has-wallpaper" : ""} ${motion ? "" : "motion-off"}`} style={{"--user-accent":accent}}>
       {theme === "winter" && <div className="snowfall" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>}
       <aside className={`sidebar ${mobileMenu ? "open" : ""}`}>
         <div className="brand">
@@ -454,7 +461,7 @@ export default function App() {
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
-          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent}/>}
+          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} wallpaper={wallpaper} setWallpaper={setWallpaper} motion={motion} setMotion={setMotion} overlayConfig={overlayConfig} setOverlayConfig={setOverlayConfig}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
           {page === "updates" && <UpdatesPage/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
@@ -747,7 +754,7 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
   </div>;
 }
 
-function Appearance({theme, setTheme, accent, setAccent}) {
+function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper, motion, setMotion, overlayConfig, setOverlayConfig}) {
   const themes = [
     ["neon","Neon Gaming","Фиолетовый неон · универсальная тема","🎮"],
     ["minimal","Minimal Dark","Чистый интерфейс без лишнего шума","◼"],
@@ -770,11 +777,12 @@ function Appearance({theme, setTheme, accent, setAccent}) {
   ];
   function savePreset(){
     const name=presetName.trim(); if(!name)return;
-    const next=[{id:Date.now(),name,theme,accent},...presets].slice(0,12);
+    const next=[{id:Date.now(),name,theme,accent,wallpaper,motion},...presets].slice(0,12);
     setPresets(next);localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(next));setPresetName("");
   }
-  function applyPreset(p){setTheme(p.theme);setAccent(p.accent)}
+  function applyPreset(p){setTheme(p.theme);setAccent(p.accent);setWallpaper(p.wallpaper||"");setMotion(p.motion!==false)}
   function removePreset(id){const next=presets.filter(p=>p.id!==id);setPresets(next);localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(next))}
+  function uploadWallpaper(file){if(!file)return;if(!file.type.startsWith("image/"))return;if(file.size>650000){window.alert("Изображение должно быть не больше 650 КБ.");return;}const reader=new FileReader();reader.onload=()=>setWallpaper(String(reader.result||""));reader.onerror=()=>window.alert("Не удалось прочитать изображение.");reader.readAsDataURL(file)}
   return <div className="appearance-workspace">
     <section className="appearance-hero">
       <div className="appearance-hero-copy">
@@ -800,6 +808,12 @@ function Appearance({theme, setTheme, accent, setAccent}) {
         <label className="accent-picker"><input type="color" value={accent} onChange={e=>setAccent(e.target.value)}/><span>Выбрать цвет</span><code>{accent.toUpperCase()}</code></label>
         <div className="accent-swatches">{["#9b72ff","#54c9ff","#f472d0","#b5d65b","#ff9a9e","#f5b942","#46d6b3","#f3f4f6"].map(color=><button key={color} aria-label={`Цвет ${color}`} className={accent.toLowerCase()===color?"active":""} style={{background:color}} onClick={()=>setAccent(color)}/>)}</div>
       </div>
+    </section>
+    <section className="panel appearance-section">
+      <div className="panel-heading"><div><h2>Фон и эффекты</h2><p>Добавь собственную атмосферу и настрой движение интерфейса</p></div><Sparkles size={20} className="heading-icon"/></div>
+      <div className="wallpaper-controls"><div className="wallpaper-info"><b>Собственный фон</b><small>Изображение до 650 КБ. Сохраняется в этом браузере.</small></div><label className="wallpaper-upload"><input type="file" accept="image/*" onChange={e=>uploadWallpaper(e.target.files?.[0])}/><span>Загрузить фон</span></label>{wallpaper&&<button className="secondary-button small" onClick={()=>setWallpaper("")}>Убрать фон</button>}</div>
+      <label className="motion-toggle"><span><b>Анимации интерфейса</b><small>Мягкие переходы и декоративные эффекты</small></span><input type="checkbox" checked={motion} onChange={e=>setMotion(e.target.checked)}/></label>
+      <div className="wallpaper-controls"><div className="wallpaper-info"><b>Цвет уведомлений</b><small>Применить фирменный цвет к студии оверлеев</small></div><button className="secondary-button small" onClick={()=>{setOverlayConfig(previous=>({...previous,accent}));localStorage.setItem("e1ectr0_overlay_config",JSON.stringify({...overlayConfig,accent}));}}>Применить к оверлею</button></div>
     </section>
     <section className="panel appearance-section">
       <div className="panel-heading"><div><h2>Мои профили оформления</h2><p>Сохраняй наборы и переключайся между ними в один клик</p></div><Crown size={20} className="heading-icon"/></div>
