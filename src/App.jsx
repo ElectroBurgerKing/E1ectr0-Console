@@ -831,7 +831,7 @@ function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper
         .catch(()=>setProfileSync("Не удалось синхронизировать — сохранено локально"));
     },650);
     return()=>window.clearTimeout(timer);
-  },[presets,profilesLoaded,deviceId]);
+  },[presets,profilesLoaded,deviceId,twitchConnected,twitchLogin]);
   const gameModes=[
     {name:"FORTNITE",theme:"battle",accent:"#54c9ff",symbol:"⚡"},
     {name:"COUNTER-STRIKE",theme:"tactical",accent:"#b5d65b",symbol:"⌖"},
