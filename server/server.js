@@ -1,9 +1,18 @@
 import http from "node:http";
 import pg from "pg";
+import {
+  createCipheriv,
+  createHmac,
+  randomBytes,
+  timingSafeEqual
+} from "node:crypto";
 
 const { Pool } = pg;
 const PORT = Number(process.env.PORT || 3000);
 const FRONTEND_ORIGIN = "https://e1ectr0-console.layero.app";
+const SESSION_COOKIE = "e1ectr0_twitch_session";
+const STATE_COOKIE = "e1ectr0_twitch_state";
+const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
@@ -19,6 +28,76 @@ function sendJson(res, status, body) {
     "Cache-Control": "no-store"
   });
   res.end(JSON.stringify(body));
+}
+
+function redirect(res, url, cookies = []) {
+  res.writeHead(302, {
+    Location: url,
+    "Cache-Control": "no-store",
+    "Set-Cookie": cookies
+  });
+  res.end();
+}
+
+function parseCookies(req) {
+  const result = {};
+  for (const part of (req.headers.cookie || "").split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    result[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+  }
+  return result;
+}
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a || ""));
+  const right = Buffer.from(String(b || ""));
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+function sign(value) {
+  const secret = process.env.TWITCH_OAUTH_STATE_SECRET;
+  if (!secret) throw new Error("OAuth signing secret is not configured");
+  return createHmac("sha256", secret).update(value).digest("base64url");
+}
+
+function makeSessionCookie(user) {
+  const payload = Buffer.from(JSON.stringify({
+    sub: user.id,
+    twitchUserId: user.twitchUserId,
+    login: user.login,
+    displayName: user.displayName,
+    exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE
+  })).toString("base64url");
+  const value = payload + "." + sign(payload);
+  return `${SESSION_COOKIE}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Lax; Path=/api/twitch; Max-Age=${SESSION_MAX_AGE}`;
+}
+
+function readSession(req) {
+  try {
+    const value = parseCookies(req)[SESSION_COOKIE];
+    if (!value) return null;
+    const [payload, signature] = value.split(".");
+    if (!payload || !signature || !safeEqual(signature, sign(payload))) return null;
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!data.sub || !data.twitchUserId || !data.exp || data.exp < Date.now() / 1000) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function encryptToken(token) {
+  const key = Buffer.from(process.env.TWITCH_TOKEN_ENCRYPTION_KEY || "", "base64");
+  if (key.length !== 32) throw new Error("Token encryption key is not configured correctly");
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const ciphertext = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+  return {
+    ciphertext: ciphertext.toString("base64"),
+    iv: iv.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64")
+  };
 }
 
 function validDeviceId(value) {
@@ -41,7 +120,7 @@ async function getOrCreateStreamer(deviceId) {
 
 async function readSettings(deviceId) {
   const streamerId = await getOrCreateStreamer(deviceId);
-  const result = await pool.query(
+  await pool.query(
     `INSERT INTO streamer_settings (streamer_id)
      VALUES ($1)
      ON CONFLICT (streamer_id) DO NOTHING`,
@@ -68,12 +147,118 @@ async function saveSettings(deviceId, theme, soundEnabled) {
   return { theme, soundEnabled };
 }
 
+async function finishTwitchOAuth(req, res, url) {
+  const frontend = FRONTEND_ORIGIN + "/";
+  const cookies = [
+    `${STATE_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/auth/twitch/callback; Max-Age=0`
+  ];
+  const params = url.searchParams;
+  const code = params.get("code");
+  const returnedState = params.get("state");
+  const savedState = parseCookies(req)[STATE_COOKIE];
+
+  if (!code || !returnedState || !savedState || !safeEqual(returnedState, savedState)) {
+    return redirect(res, frontend + "?twitch=state_error", cookies);
+  }
+
+  const clientId = process.env.TWITCH_CLIENT_ID;
+  const clientSecret = process.env.TWITCH_CLIENT_SECRET;
+  const redirectUri = process.env.TWITCH_REDIRECT_URI;
+  if (!clientId || !clientSecret || !redirectUri || !pool) {
+    return redirect(res, frontend + "?twitch=not_configured", cookies);
+  }
+
+  try {
+    const tokenResponse = await fetch("https://id.twitch.tv/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!tokenResponse.ok) throw new Error("Twitch token exchange failed");
+    const tokens = await tokenResponse.json();
+    if (!tokens.access_token || !tokens.refresh_token) throw new Error("Twitch did not return required tokens");
+
+    const userResponse = await fetch("https://api.twitch.tv/helix/users", {
+      headers: {
+        "Client-ID": clientId,
+        "Authorization": `Bearer ${tokens.access_token}`
+      },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!userResponse.ok) throw new Error("Twitch profile lookup failed");
+    const userData = await userResponse.json();
+    const twitchUser = userData.data?.[0];
+    if (!twitchUser?.id || !twitchUser?.login) throw new Error("Twitch profile was empty");
+
+    const accountResult = await pool.query(
+      `INSERT INTO streamer_accounts (twitch_user_id, twitch_login, display_name)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (twitch_user_id)
+       DO UPDATE SET twitch_login = EXCLUDED.twitch_login,
+                     display_name = EXCLUDED.display_name,
+                     updated_at = NOW()
+       RETURNING id`,
+      [twitchUser.id, twitchUser.login, twitchUser.display_name || twitchUser.login]
+    );
+    const streamerId = accountResult.rows[0].id;
+    const access = encryptToken(tokens.access_token);
+    const refresh = encryptToken(tokens.refresh_token);
+    const expiresAt = new Date(Date.now() + Number(tokens.expires_in || 0) * 1000);
+
+    await pool.query(
+      `INSERT INTO streamer_credentials (
+         streamer_id, access_token_ciphertext, access_token_iv, access_token_tag,
+         refresh_token_ciphertext, refresh_token_iv, refresh_token_tag,
+         token_expires_at, scopes
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
+       ON CONFLICT (streamer_id)
+       DO UPDATE SET access_token_ciphertext = EXCLUDED.access_token_ciphertext,
+                     access_token_iv = EXCLUDED.access_token_iv,
+                     access_token_tag = EXCLUDED.access_token_tag,
+                     refresh_token_ciphertext = EXCLUDED.refresh_token_ciphertext,
+                     refresh_token_iv = EXCLUDED.refresh_token_iv,
+                     refresh_token_tag = EXCLUDED.refresh_token_tag,
+                     token_expires_at = EXCLUDED.token_expires_at,
+                     scopes = EXCLUDED.scopes,
+                     updated_at = NOW()`,
+      [
+        streamerId, access.ciphertext, access.iv, access.tag,
+        refresh.ciphertext, refresh.iv, refresh.tag,
+        expiresAt, JSON.stringify(tokens.scope || [])
+      ]
+    );
+    await pool.query(
+      `INSERT INTO streamer_settings (streamer_id)
+       VALUES ($1) ON CONFLICT (streamer_id) DO NOTHING`,
+      [streamerId]
+    );
+
+    cookies.push(makeSessionCookie({
+      id: streamerId,
+      twitchUserId: twitchUser.id,
+      login: twitchUser.login,
+      displayName: twitchUser.display_name || twitchUser.login
+    }));
+    return redirect(res, frontend + "?twitch=connected", cookies);
+  } catch {
+    return redirect(res, frontend + "?twitch=failed", cookies);
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
   if (origin === FRONTEND_ORIGIN) {
     res.setHeader("Access-Control-Allow-Origin", FRONTEND_ORIGIN);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Vary", "Origin");
-    res.setHeader("Access-Control-Allow-Methods", "GET, PUT, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   }
 
@@ -82,13 +267,48 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  const pathname = new URL(req.url, "http://localhost").pathname;
+  const url = new URL(req.url, "http://localhost");
+  const pathname = url.pathname;
+
+  if (req.method === "GET" && pathname === "/auth/twitch") {
+    if (!process.env.TWITCH_CLIENT_ID || !process.env.TWITCH_REDIRECT_URI ||
+        !process.env.TWITCH_OAUTH_STATE_SECRET) {
+      return sendJson(res, 503, { ok: false, error: "Twitch OAuth is not configured" });
+    }
+    const state = randomBytes(32).toString("hex");
+    const authorize = new URL("https://id.twitch.tv/oauth2/authorize");
+    authorize.searchParams.set("client_id", process.env.TWITCH_CLIENT_ID);
+    authorize.searchParams.set("redirect_uri", process.env.TWITCH_REDIRECT_URI);
+    authorize.searchParams.set("response_type", "code");
+    authorize.searchParams.set("state", state);
+    return redirect(res, authorize.toString(), [
+      `${STATE_COOKIE}=${encodeURIComponent(state)}; HttpOnly; Secure; SameSite=Lax; Path=/auth/twitch/callback; Max-Age=600`
+    ]);
+  }
+
+  if (req.method === "GET" && pathname === "/auth/twitch/callback") {
+    return finishTwitchOAuth(req, res, url);
+  }
+
+  if (req.method === "GET" && pathname === "/api/twitch/status") {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 200, { ok: true, connected: false });
+    return sendJson(res, 200, {
+      ok: true,
+      connected: true,
+      user: {
+        id: session.twitchUserId,
+        login: session.login,
+        displayName: session.displayName
+      }
+    });
+  }
 
   if (req.method === "GET" && pathname === "/api/health") {
     return sendJson(res, 200, {
       ok: true,
       service: "E1ectr0 Console API",
-      version: "0.3.0",
+      version: "0.4.0",
       message: "Серверная часть запущена."
     });
   }
@@ -108,7 +328,7 @@ const server = http.createServer(async (req, res) => {
 
     try {
       if (req.method === "GET") {
-        const deviceId = new URL(req.url, "http://localhost").searchParams.get("deviceId");
+        const deviceId = url.searchParams.get("deviceId");
         if (!validDeviceId(deviceId)) return sendJson(res, 400, { ok: false, error: "Invalid device ID" });
         const settings = await readSettings(deviceId);
         return sendJson(res, 200, {
