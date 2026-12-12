@@ -458,3 +458,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--user-accent);ou
 @media(max-width:900px){.content{padding:25px 22px 18px}.game-mode-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.appearance-hero{min-height:210px;padding:24px}.appearance-hero-art{width:145px;transform:scale(.85)}}
 @media(max-width:650px){.content{padding:20px 14px 16px}.topbar{padding:0 15px}.appearance-hero{padding:20px;min-height:0}.appearance-hero h2{font-size:23px}.appearance-hero-art{width:85px;height:110px;transform:scale(.65);margin-right:-18px}.game-mode-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.game-mode-card{min-height:110px;padding:11px}.appearance-section{padding:16px}.accent-editor{align-items:flex-start}.accent-preview{min-width:100%}.preset-create{display:grid}.preset-create .primary-button{width:100%}.saved-preset{gap:7px}.saved-preset .small{padding:7px 8px;font-size:9px}}
 @media(prefers-reduced-motion:reduce){.art-ring:before,.art-ring:after{animation:none}}
+
+/* User wallpaper and motion controls */
+.app.has-wallpaper{background-image:linear-gradient(120deg,#080b13e8,#0a1020dc),var(--user-wallpaper)!important;background-size:cover!important;background-position:center!important;background-attachment:fixed!important}
+.app.motion-off *, .app.motion-off *:before, .app.motion-off *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+.wallpaper-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 0;border-top:1px solid #ffffff12}
+.wallpaper-info{display:grid;gap:5px;flex:1;min-width:190px}.wallpaper-info b,.motion-toggle b{font-size:11px}.wallpaper-info small,.motion-toggle small{font-size:9px;color:#929bb1;line-height:1.5}
+.wallpaper-upload{display:inline-flex;align-items:center;justify-content:center;padding:9px 13px;border:1px solid color-mix(in srgb,var(--user-accent) 45%,transparent);border-radius:10px;color:#eee;background:color-mix(in srgb,var(--user-accent) 14%,#101522);font-size:10px;cursor:pointer}
+.wallpaper-upload input{display:none}.motion-toggle{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 0;border-top:1px solid #ffffff12}
+.motion-toggle span{display:grid;gap:5px}.motion-toggle input{width:18px;height:18px;accent-color:var(--user-accent)}
