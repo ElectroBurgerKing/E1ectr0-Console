@@ -271,8 +271,9 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   if (req.method === "GET" && pathname === "/auth/twitch") {
-    if (!process.env.TWITCH_CLIENT_ID || !process.env.TWITCH_REDIRECT_URI ||
-        !process.env.TWITCH_OAUTH_STATE_SECRET) {
+    if (!process.env.TWITCH_CLIENT_ID || !process.env.TWITCH_CLIENT_SECRET ||
+        !process.env.TWITCH_REDIRECT_URI || !process.env.TWITCH_OAUTH_STATE_SECRET ||
+        !process.env.TWITCH_TOKEN_ENCRYPTION_KEY || !pool) {
       return sendJson(res, 503, { ok: false, error: "Twitch OAuth is not configured" });
     }
     const state = randomBytes(32).toString("hex");
