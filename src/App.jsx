@@ -449,7 +449,7 @@ export default function App() {
         <div className="content">
           <div className="welcome-row">
             <div>
-              <div className="eyebrow"><Sparkles size={14}/> E1ECTR0 CREATOR HUB · VERSION 0.5.0</div>
+              <div className="eyebrow"><Sparkles size={14}/> E1ECTR0 CREATOR HUB · VERSION 0.6.0</div>
               <h1>{page === "overview" ? "Привет, E1ectr0!" : current?.[1]}</h1>
               <p className="muted">{page === "overview" ? "Твоя панель управления стримом — всё важное в одном месте." : pageDescription(page)}</p>
             </div>
@@ -889,14 +889,14 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, don
 
 function UpdatesPage() {
   const updates=[
-    {version:"0.5.0",date:"13 декабря 2026",title:"Creator Lab — большая персонализация",items:["Полностью обновлена мастерская оформления.","Добавлены игровые режимы Fortnite, Counter-Strike, Cyberpunk и Vice City.","Добавлен выбор собственного акцентного цвета.","Добавлено сохранение и применение собственных профилей оформления.","Добавлена загрузка собственного фонового изображения.","Добавлено управление анимациями интерфейса и перенос фирменного цвета в оверлей.","Переработаны визуальные состояния и адаптация панели."]},
+    {version:"0.6.0",date:"13 декабря 2026",title:"Профили стримера и новая студия оверлеев",items:["Добавлено серверное сохранение профилей оформления для этого устройства.","Добавлены три стиля оверлея: Crystal Glass, Hologram и Compact HUD.","Добавлены отдельные переключатели суммы доната, текста сообщения и имени автора чата.","Настройки видимости применяются к публичному оверлею.","Расширена серверная проверка и сохранение конфигурации оверлея."]},\n    {version:"0.5.0",date:"13 декабря 2026",title:"Creator Lab — большая персонализация",items:["Полностью обновлена мастерская оформления.","Добавлены игровые режимы Fortnite, Counter-Strike, Cyberpunk и Vice City.","Добавлен выбор собственного акцентного цвета.","Добавлено сохранение и применение собственных профилей оформления.","Добавлена загрузка собственного фонового изображения.","Добавлено управление анимациями интерфейса и перенос фирменного цвета в оверлей.","Переработаны визуальные состояния и адаптация панели."]},
     {version:"0.4.0",date:"13 декабря 2026",title:"Большое обновление оформления",items:["Добавлена мастерская оформления с восемью темами.","Добавлена зимняя тема Winter Snow с анимированными снежинками.","Добавлены стили Cyberpunk, Tactical FPS, Battle Royale и Vice Sunset."]},
     {version:"0.3.0",date:"12 декабря 2026",title:"Звуковая студия",items:["Добавлены встроенные звуки уведомлений.","Можно отдельно выбрать звук для чата и донатов.","Добавлена загрузка пользовательского аудиофайла и настройка громкости."]},
     {version:"0.2.0",date:"12 декабря 2026",title:"Уведомления Twitch",items:["Добавлены уведомления о сообщениях чата.","Добавлены настройки оформления и звука."]},
     {version:"0.1.0",date:"11 декабря 2026",title:"Первое подключение Twitch",items:["Добавлена авторизация Twitch через OAuth.","Подключён приём сообщений через EventSub."]}
   ];
   return <section className="panel full-panel updates-panel">
-    <div className="updates-hero"><span className="eyebrow"><Sparkles size={13}/> PRODUCT JOURNAL</span><h2>Каждое обновление — шаг вперёд.</h2><p>Следи за развитием E1ectr0 Console и новыми инструментами для авторов трансляций.</p><span className="updates-current">ТЕКУЩАЯ ВЕРСИЯ · 0.5.0</span></div>
+    <div className="updates-hero"><span className="eyebrow"><Sparkles size={13}/> PRODUCT JOURNAL</span><h2>Каждое обновление — шаг вперёд.</h2><p>Следи за развитием E1ectr0 Console и новыми инструментами для авторов трансляций.</p><span className="updates-current">ТЕКУЩАЯ ВЕРСИЯ · 0.6.0</span></div>
     <div className="panel-heading"><div><h2>История обновлений</h2><p>Изменения платформы по версиям</p></div><Newspaper size={20} className="heading-icon"/></div>
     {updates.map((u,i)=><article className={`update-entry ${i===0?"latest-update":""}`} key={u.version}><div className="update-meta"><span>ВЕРСИЯ {u.version}</span><small>{u.date}</small></div><h3>{u.title}</h3><ul>{u.items.map(item=><li key={item}>{item}</li>)}</ul></article>)}
   </section>;
