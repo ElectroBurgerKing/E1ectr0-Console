@@ -186,7 +186,7 @@ export default function App() {
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTest={addTestDonation}/>}
           {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
-          {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch}/ >}
+          {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch}/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
         </div>
       </main>
