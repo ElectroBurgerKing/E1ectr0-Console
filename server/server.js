@@ -383,8 +383,9 @@ async function startDonationAlertsConnection(streamerId) {
 }
 
 const twitchTokenValidationCache = new Map();
+const twitchTokenRefreshLocks = new Map();
 
-async function getTwitchAccessToken(streamerId) {
+async function getTwitchAccessTokenUnlocked(streamerId) {
   const result = await pool.query(
     'SELECT access_token_ciphertext, access_token_iv, access_token_tag, refresh_token_ciphertext, refresh_token_iv, refresh_token_tag FROM streamer_credentials WHERE streamer_id = $1',
     [String(streamerId)]
@@ -430,6 +431,18 @@ async function getTwitchAccessToken(streamerId) {
   twitchTokenValidationCache.set(String(streamerId), { until: Date.now() + 45000 });
   return tokens.access_token;
 }
+
+async function getTwitchAccessToken(streamerId) {
+  const key = String(streamerId);
+  const pending = twitchTokenRefreshLocks.get(key);
+  if (pending) return pending;
+  const task = getTwitchAccessTokenUnlocked(key).finally(() => {
+    if (twitchTokenRefreshLocks.get(key) === task) twitchTokenRefreshLocks.delete(key);
+  });
+  twitchTokenRefreshLocks.set(key, task);
+  return task;
+}
+
 async function startChatConnection(streamerId, twitchUserId) {
   const existing = chatConnections.get(streamerId);
   if (existing) {
@@ -1000,12 +1013,23 @@ const server = http.createServer(async (req, res) => {
     let stream = { isLive: false, title: "", gameName: "", viewerCount: 0, startedAt: null, error: null };
     try {
       const accessToken = await getTwitchAccessToken(session.sub);
-      const streamResponse = await fetch("https://api.twitch.tv/helix/streams?user_id=" + encodeURIComponent(session.twitchUserId), {
-        headers: { "Client-ID": process.env.TWITCH_CLIENT_ID, "Authorization": "Bearer " + accessToken },
+      const streamHeaders = { "Client-ID": process.env.TWITCH_CLIENT_ID, "Authorization": "Bearer " + accessToken };
+      let streamResponse = await fetch("https://api.twitch.tv/helix/streams?user_id=" + encodeURIComponent(session.twitchUserId), {
+        headers: streamHeaders,
         signal: AbortSignal.timeout(10000)
       });
       if (!streamResponse.ok) throw new Error("Twitch streams API returned " + streamResponse.status);
-      const streamPayload = await streamResponse.json();
+      let streamPayload = await streamResponse.json();
+      // Twitch may briefly return no result for a freshly changed broadcaster identity;
+      // retry by the authenticated login before declaring the channel offline.
+      if (!streamPayload.data?.length && session.login) {
+        streamResponse = await fetch("https://api.twitch.tv/helix/streams?user_login=" + encodeURIComponent(session.login), {
+          headers: streamHeaders,
+          signal: AbortSignal.timeout(10000)
+        });
+        if (!streamResponse.ok) throw new Error("Twitch streams API fallback returned " + streamResponse.status);
+        streamPayload = await streamResponse.json();
+      }
       const live = streamPayload.data?.[0];
       if (live) stream = {
         isLive: true, title: live.title || "", gameName: live.game_name || "",
@@ -1044,7 +1068,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       service: "E1ectr0 Console API",
-      version: "0.4.0",
+      version: "0.4.1",
       message: "Серверная часть запущена."
     });
   }
