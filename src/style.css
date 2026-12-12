@@ -29,3 +29,27 @@ footer{padding:28px 2px 8px;color:#625d75;font-size:9px;display:flex;justify-con
 .game-alert p{margin:6px 0 0;color:#d0cbe0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 @keyframes game-alert-in{from{opacity:0;transform:translateX(24px) scale(.97)}to{opacity:1;transform:translateX(0) scale(1)}}
 @media(max-width:650px){.game-alert{top:72px;right:16px}}
+
+.forest{background:radial-gradient(ellipse at 75% -10%,#0b5138 0,transparent 42%),#06140f}
+.forest .sidebar{background:#081a13;border-color:#173c2b}
+.forest .brand-mark{background:linear-gradient(145deg,#087f52,#20a66b);box-shadow:0 0 24px #0e9b6255}
+.forest .nav-item.active{background:linear-gradient(100deg,#087f5233,#20a66b18);border-color:#1d9a6b66;box-shadow:inset 3px 0 #35d69a}
+.forest .nav-item.active svg,.forest .eyebrow,.forest .text-button{color:#70e6b3}
+.forest .stat-card,.forest .panel{background:linear-gradient(145deg,#10251c,#0b1c15);border-color:#1d4935}
+.forest .primary-button{background:linear-gradient(110deg,#087f52,#159b67);border-color:#24b77d;box-shadow:0 5px 18px #087f5233}
+.forest .status-pill{color:#8aebbe;border-color:#27885b66;background:#0d704322}
+.forest .notice{border-color:#236d4b;background:linear-gradient(100deg,#0b704022,#123d3022);color:#82e8b9}
+.forest .notice strong{color:#d2ffea}
+.forest .notice-icon,.forest .event-avatar{background:#0d9b622a;color:#70e6b3}
+.forest .game-alert{border-color:#2aa875;background:linear-gradient(125deg,#0b281cF5,#10251df5);box-shadow:0 12px 45px #0009,0 0 28px #16a36b55}
+.forest .game-alert:before{background:linear-gradient(#42dfa0,#8bdc70)}
+.forest .game-alert-top{color:#8ce8bd}
+.forest .game-alert-tag{border-color:#277c58;color:#a8f0ce}
+.forest-option .forest-swatch{background:radial-gradient(circle at 70% 20%,#147a4d,#071b13 65%)}
+.forest-option .forest-swatch span{width:70%;height:28px;border:1px solid #35c78a;border-radius:8px;box-shadow:0 0 20px #159b67;background:#10251c}
+.empty-state{padding:30px 12px;text-align:center;color:#8f89a5;font-size:11px;line-height:1.6;border-top:1px solid #29243c}
+.update-entry{padding:18px 0;border-top:1px solid #29243c}
+.update-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#8ce8bd;font-size:9px;font-weight:800;letter-spacing:1px}
+.update-meta small{color:#858096;font-size:9px;font-weight:500;letter-spacing:0}
+.update-entry h3{margin:10px 0;color:#f5f4ff;font-size:14px}
+.update-entry ul{margin:0;padding-left:18px;color:#a9a4bb;font-size:11px;line-height:1.9}
