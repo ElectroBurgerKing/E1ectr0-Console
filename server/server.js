@@ -1092,7 +1092,23 @@ const server = http.createServer(async (req, res) => {
     if (!configured) return sendJson(res, 200, { ok: true, configured: false, connected: false });
     try {
       const result = await pool.query(
-        "SELECT donation_user_id, username FROM donationaler  if (pathname === "/api/appearance/profiles" && (req.method === "GET" || req.method === "PUT")) {
+        "SELECT donation_user_id, username FROM donationalerts_credentials WHERE streamer_id = $1",
+        [String(session.sub)]
+      );
+      const row = result.rows[0];
+      return sendJson(res, 200, {
+        ok: true, configured: true, connected: Boolean(row),
+        user: row ? { id: row.donation_user_id, name: row.username } : null
+      });
+    } catch (error) {
+      if (String(error?.message || "").includes("does not exist")) {
+        return sendJson(res, 200, { ok: true, configured: true, connected: false });
+      }
+      return sendJson(res, 500, { ok: false, error: "DonationAlerts status unavailable" });
+    }
+  }
+
+  if (pathname === "/api/appearance/profiles" && (req.method === "GET" || req.method === "PUT")) {
     if (!pool) return sendJson(res, 503, { ok: false, error: "Database unavailable" });
     try {
       if (req.method === "GET") {
@@ -1145,23 +1161,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 500, { ok: false, error: "Appearance profiles operation failed" });
     }
   }
-
-ts_credentials WHERE streamer_id = $1",
-        [String(session.sub)]
-      );
-      const row = result.rows[0];
-      return sendJson(res, 200, {
-        ok: true, configured: true, connected: Boolean(row),
-        user: row ? { id: row.donation_user_id, name: row.username } : null
-      });
-    } catch (error) {
-      if (String(error?.message || "").includes("does not exist")) {
-        return sendJson(res, 200, { ok: true, configured: true, connected: false });
-      }
-      return sendJson(res, 500, { ok: false, error: "DonationAlerts status unavailable" });
-    }
-  }
-
 
   if (pathname === "/api/twitch/overlay/config" && (req.method === "GET" || req.method === "PUT")) {
     const session = readSession(req);
