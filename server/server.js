@@ -336,6 +336,12 @@ async function finishTwitchOAuth(req, res, url) {
       [streamerId]
     );
 
+    const previousChatConnection = chatConnections.get(streamerId);
+    if (previousChatConnection?.ws?.readyState === WebSocket.OPEN) {
+      previousChatConnection.ws.close();
+    }
+    chatConnections.delete(streamerId);
+
     cookies.push(makeSessionCookie({
       id: streamerId,
       twitchUserId: twitchUser.id,
