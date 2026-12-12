@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Activity, Bell, MessageCircle, Heart, Palette, Settings, LayoutDashboard,
   Gamepad2, Radio, CircleDollarSign, Send, Volume2, VolumeX, Link2,
-  ChevronRight, Crown, Sparkles, CheckCircle2, Clock3, Menu, X
+  ChevronRight, Crown, Sparkles, CheckCircle2, Clock3, Menu, X, Newspaper
 } from "lucide-react";
 
 const API_URL = "https://e1ectr0-console-api.layero.app";
@@ -17,11 +17,7 @@ function getDeviceId() {
   return id;
 }
 
-const initialDonations = [
-  { name: "DarkPhoenix", amount: "500 ₽", message: "Спасибо за классный стрим!", time: "12:24" },
-  { name: "PixelDream", amount: "150 ₽", message: "Удачи в игре 💜", time: "12:08" },
-  { name: "FrostNinja", amount: "100 ₽", message: "Продолжай в том же духе!", time: "Вчера" }
-];
+const initialDonations = [];
 const initialChat = [];
 
 const nav = [
@@ -30,7 +26,8 @@ const nav = [
   ["chat", "Чат", MessageCircle],
   ["alerts", "Уведомления", Bell],
   ["appearance", "Оформление", Palette],
-  ["settings", "Настройки", Settings]
+  ["settings", "Настройки", Settings],
+  ["updates", "Что нового", Newspaper]
 ];
 
 export default function App() {
@@ -97,7 +94,7 @@ export default function App() {
         if (!response.ok) throw new Error("load_failed");
         const data = await response.json();
         if (!cancelled && data.ok) {
-          setTheme(data.theme === "minimal" ? "minimal" : "neon");
+          setTheme(["minimal", "forest"].includes(data.theme) ? data.theme : "neon");
           setSound(data.sound !== false);
         }
       } catch {
@@ -239,7 +236,7 @@ export default function App() {
         <header className="topbar">
           <button className="menu-button" onClick={() => setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button>
           <div className="breadcrumb"><span>Рабочее пространство</span><b>/</b><strong>{current?.[1]}</strong></div>
-          <div className="top-right"><span className="status-pill"><i/> DEMO MODE</span><div className="avatar">E</div></div>
+          <div className="top-right"><span className="status-pill"><i/> BETA</span><div className="avatar">E</div></div>
         </header>
 
         <div className="content">
@@ -258,6 +255,7 @@ export default function App() {
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} onTest={addTestDonation}/>}
           {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch}/>}
+          {page === "updates" && <UpdatesPage/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
         </div>
       </main>
@@ -277,7 +275,8 @@ function pageDescription(page) {
     chat:"Сообщения зрителей из подключённого Twitch-чата.",
     alerts:"Настрой уведомления, звук и предпросмотр.",
     appearance:"Выбери внешний вид своей панели.",
-    settings:"Подключения и параметры проекта."
+    settings:"Подключения и параметры проекта.",
+    updates:"История новых функций и улучшений E1ectr0 Console."
   })[page];
 }
 
@@ -288,7 +287,7 @@ function Stat({label, value, note, icon:Icon, color}) {
 function Overview({donations, chat, onDonation, onChat, sound, setSound, setPage}) {
   return <>
     <div className="stats-grid">
-      <Stat label="Донаты сегодня" value="750 ₽" note="Демо-данные" icon={Heart} color="purple"/>
+      <Stat label="Донаты сегодня" value="—" note="DonationAlerts ещё не подключён" icon={Heart} color="purple"/>
       <Stat label="Всего донатов" value={donations.length} note="Записей в истории" icon={CircleDollarSign} color="blue"/>
       <Stat label="Сообщения чата" value={chat.length} note="Сообщений получено" icon={MessageCircle} color="pink"/>
       <Stat label="Статус" value="Оффлайн" note="Ожидает подключения" icon={Activity} color="green"/>
@@ -308,13 +307,13 @@ function Overview({donations, chat, onDonation, onChat, sound, setSound, setPage
         <div className="chat-list">{chat.slice(0,4).map((m,i)=><div className="chat-row" key={i}><strong style={{color:m.color}}>{m.name}</strong><span>{m.message}</span></div>)}</div>
       </section>
     </div>
-    <div className="notice"><div className="notice-icon"><Radio size={19}/></div><div><strong>Сейчас включён демонстрационный режим</strong><p>Twitch-чат уже подключён. Интеграцию DonationAlerts добавим следующим этапом.</p></div></div>
+    <div className="notice"><div className="notice-icon"><Radio size={19}/></div><div><strong>Подключения E1ectr0 Console</strong><p>Twitch-чат работает в реальном времени. Донаты появятся после подключения DonationAlerts.</p></div></div>
   </>;
 }
 
 function Donations({donations, onTest}) {
-  return <section className="panel full-panel"><div className="panel-heading"><div><h2>История донатов</h2><p>События, полученные в демонстрационном режиме</p></div><button className="primary-button small" onClick={onTest}>+ Тестовый донат</button></div>
-    {donations.map((d,i)=><div className="event-row large" key={i}><div className="event-avatar"><Heart size={16}/></div><div className="event-info"><strong>{d.name}</strong><span>{d.message}</span></div><div className="event-meta"><b>{d.amount}</b><small>{d.time}</small></div></div>)}
+  return <section className="panel full-panel"><div className="panel-heading"><div><h2>История донатов</h2><p>Реальные поступления появятся после подключения DonationAlerts</p></div><button className="primary-button small" onClick={onTest}>+ Тестовый донат</button></div>
+    {donations.length ? donations.map((d,i)=><div className="event-row large" key={i}><div className="event-avatar"><Heart size={16}/></div><div className="event-info"><strong>{d.name}</strong><span>{d.message}</span></div><div className="event-meta"><b>{d.amount}</b><small>{d.time}</small></div></div>) : <div className="empty-state">Пока нет донатов. После подключения DonationAlerts здесь появятся реальные события.</div>}
   </section>;
 }
 
@@ -341,6 +340,7 @@ function Appearance({theme, setTheme}) {
     <div className="theme-grid">
       <button className={`theme-option neon-option ${theme==="neon"?"selected":""}`} onClick={()=>setTheme("neon")}><div className="theme-swatch neon-swatch"><span/></div><strong>Neon Gaming</strong><small>Тёмный фон, фиолетовый и голубой неон</small>{theme==="neon"&&<CheckCircle2 size={17}/>}</button>
       <button className={`theme-option minimal-option ${theme==="minimal"?"selected":""}`} onClick={()=>setTheme("minimal")}><div className="theme-swatch minimal-swatch"><span/></div><strong>Minimal Dark</strong><small>Спокойный тёмный интерфейс с мягкими акцентами</small>{theme==="minimal"&&<CheckCircle2 size={17}/>}</button>
+      <button className={`theme-option forest-option ${theme==="forest"?"selected":""}`} onClick={()=>setTheme("forest")}><div className="theme-swatch forest-swatch"><span/></div><strong>Emerald Forest</strong><small>Глубокий зелёный фон и изумрудные акценты</small>{theme==="forest"&&<CheckCircle2 size={17}/>}</button>
     </div>
     <div className="notice"><Sparkles size={18}/><p>Выбор темы меняет оформление панели. Настройку отдельных оверлеев добавим позже.</p></div>
   </section>;
@@ -366,10 +366,24 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch}) {
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>Профиль проекта</h2><p>Информация о рабочем пространстве</p></div><Settings size={20} className="heading-icon"/></div>
       <div className="profile-line"><span>Название</span><b>E1ectr0 Console</b></div>
-      <div className="profile-line"><span>Версия</span><b>1.0 · Prototype</b></div>
+      <div className="profile-line"><span>Версия</span><b>0.2.0 · Beta</b></div>
       <div className="profile-line"><span>Устройство</span><b>PS4 · Direct stream</b></div>
-      <div className="profile-line"><span>Режим</span><b>Демонстрационный</b></div>
+      <div className="profile-line"><span>Режим</span><b>Beta · Twitch подключён</b></div>
       <button className="secondary-button" onClick={()=>notify("Дополнительные настройки появятся позже")}><Settings size={16}/> Дополнительные настройки</button>
     </section>
   </div>;
+}
+
+function UpdatesPage() {
+  const updates = [
+    { version: "0.2.0", date: "12 декабря 2026", title: "Уведомления Twitch и оформление", items: ["Добавлены анимированные уведомления о сообщениях чата.", "Добавлена кнопка проверки звука.", "Добавлена страница «Что нового».", "Добавлена зелёная тема Emerald Forest.", "Демонстрационные донаты убраны из истории по умолчанию."] },
+    { version: "0.1.0", date: "11 декабря 2026", title: "Первое подключение Twitch", items: ["Добавлена авторизация Twitch через OAuth.", "Подключён приём сообщений через EventSub.", "Настройки темы и звука сохраняются в базе данных."] }
+  ];
+  return <section className="panel full-panel updates-panel">
+    <div className="panel-heading"><div><h2>Что нового</h2><p>История обновлений E1ectr0 Console</p></div><Newspaper size={20} className="heading-icon"/></div>
+    {updates.map(update => <article className="update-entry" key={update.version}>
+      <div className="update-meta"><span>ВЕРСИЯ {update.version}</span><small>{update.date}</small></div>
+      <h3>{update.title}</h3><ul>{update.items.map(item => <li key={item}>{item}</li>)}</ul>
+    </article>)}
+  </section>;
 }
