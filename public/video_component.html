@@ -43,6 +43,17 @@
       const el={icon:document.getElementById("icon"),tag:document.getElementById("tag"),name:document.getElementById("name"),message:document.getElementById("message"),amount:document.getElementById("amount")};
       let channelId="",config={template:"neon",duration:6,accent:"#a78bfa",donations:true,chat:true};
       let first=true,seenDonations=new Set(),seenChat=new Set(),queue=[],hideTimer=null,polling=false;
+      function showDemo(){
+        el.icon.textContent="✦";
+        el.tag.textContent="ТЕСТОВОЕ УВЕДОМЛЕНИЕ";
+        el.name.textContent="E1ectr0 Console";
+        el.message.textContent="Если ты видишь эту карточку — видео-компонент загружен.";
+        el.amount.textContent="TEST";
+        card.style.setProperty("--accent",config.accent||"#a78bfa");
+        card.style.display="block";
+        requestAnimationFrame(()=>card.classList.add("show"));
+        setTimeout(()=>{card.classList.remove("show");setTimeout(()=>{if(!card.classList.contains("show"))card.style.display="none"},260)},8000);
+      }
       function show(type,item){
         if(type==="donation"&&!config.donations||type==="chat"&&!config.chat)return;
         el.icon.textContent=type==="donation"?"✦":"✉";
@@ -83,7 +94,7 @@
           }
         });
       }
-      setInterval(poll,2000);
+      showDemo();\n      setInterval(poll,2000);
     })();
   </script>
 </body>
