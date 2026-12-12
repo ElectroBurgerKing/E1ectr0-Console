@@ -303,7 +303,7 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch}) {
       </div>
       {!connected && configured && <button className="primary-button" onClick={onConnectTwitch}><Link2 size={17}/> Подключить Twitch</button>}
       {!connected && !configured && <p className="safe-note">Почти готово: осталось зарегистрировать OAuth-приложение Twitch и добавить его Client ID и Client Secret в защищённые настройки сервера. Кнопка подключения появится после этого.</p>}
-      {connected && <p className="safe-note">Аккаунт авторизован. Токены хранятся на сервере в зашифрованном виде. ${twitchStatus.chatConnected ? "Получение сообщений чата подключено." : "Подключаем получение сообщений чата…"}</p>}
+      {connected && <p className="safe-note">Аккаунт авторизован. Токены хранятся на сервере в зашифрованном виде. {twitchStatus.chatConnected ? "Получение сообщений чата подключено." : "Подключаем получение сообщений чата…"}</p>}
       <p className="safe-note">Не отправляй пароли, Client Secret или токены в чат и не добавляй их в GitHub.</p>
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>Профиль проекта</h2><p>Информация о рабочем пространстве</p></div><Settings size={20} className="heading-icon"/></div>
