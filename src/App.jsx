@@ -514,7 +514,12 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, don
       {!donationalertsStatus?.connected && !donationalertsStatus?.configured && <p className="safe-note">Если после нажатия появится сообщение о настройке, проверим переменные сервера. Client Secret не отправляй в чат и не добавляй в GitHub.</p>}
       {!donationalertsStatus?.connected && !connected && <p className="safe-note">Для авторизации сначала потребуется активное подключение Twitch.</p>}
       {donationalertsStatus?.connected && <p className="safe-note">Аккаунт DonationAlerts авторизован. Данные доступа хранятся на сервере в зашифрованном виде.</p>}
-      {donationalertsStatus?.connected && <p className="safe-note">Приём событий: {donationalertsEventsStatus?.connected ? "работает в реальном времени." : donationalertsEventsStatus?.error ? "ошибка — " + donationalertsEventsStatus.error : "подключаемся к каналу донатов…"}</p>}
+      {donationalertsStatus?.connected && <div className="integration-event-status">
+        <div className={`tag ${donationalertsEventsStatus?.connected ? "online" : donationalertsEventsStatus?.error ? "offline" : "pending"}`}>
+          {donationalertsEventsStatus?.connected ? "ПРИЁМ ДОНАТОВ РАБОТАЕТ" : donationalertsEventsStatus?.error ? "ОШИБКА ПРИЁМА ДОНАТОВ" : "ПОДКЛЮЧАЕМ ПРИЁМ ДОНАТОВ"}
+        </div>
+        <p className="safe-note">{donationalertsEventsStatus?.connected ? "События DonationAlerts поступают в E1ectr0 Console." : donationalertsEventsStatus?.error ? donationalertsEventsStatus.error : "Ожидаем соединение с каналом событий DonationAlerts. Статус обновляется автоматически."}</p>
+      </div>}
       <div className="integration">
         <div className="integration-logo twitch">T</div>
         <div><b>Twitch</b><small>{twitchLoading ? "Проверяем подключение…" : connected ? `Подключён: ${twitchUser?.displayName || twitchUser?.login}` : "Авторизация аккаунта и профиль канала"}</small></div>
