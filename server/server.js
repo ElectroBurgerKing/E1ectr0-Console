@@ -147,6 +147,53 @@ async function ensureDonationEventsTable() {
   return donationEventsTablePromise;
 }
 
+let streamAnalyticsTablePromise = null;
+const streamAnalyticsLastSampleAt = new Map();
+
+async function ensureStreamAnalyticsTable() {
+  if (!pool) throw new Error("Database unavailable");
+  if (!streamAnalyticsTablePromise) {
+    streamAnalyticsTablePromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS twitch_viewer_samples (
+        id BIGSERIAL PRIMARY KEY,
+        streamer_id TEXT NOT NULL,
+        stream_started_at TIMESTAMPTZ,
+        sampled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        viewer_count INTEGER NOT NULL DEFAULT 0,
+        stream_title TEXT NOT NULL DEFAULT '',
+        game_name TEXT NOT NULL DEFAULT ''
+      )
+    `).then(() => pool.query(`
+      CREATE INDEX IF NOT EXISTS twitch_viewer_samples_streamer_time_idx
+      ON twitch_viewer_samples (streamer_id, sampled_at DESC)
+    `)).catch(error => {
+      streamAnalyticsTablePromise = null;
+      throw error;
+    });
+  }
+  return streamAnalyticsTablePromise;
+}
+
+async function recordViewerSample(streamerId, stream) {
+  if (!pool || !stream?.isLive) return;
+  const key = String(streamerId);
+  const last = streamAnalyticsLastSampleAt.get(key) || 0;
+  if (Date.now() - last < 60_000) return;
+  streamAnalyticsLastSampleAt.set(key, Date.now());
+  try {
+    await ensureStreamAnalyticsTable();
+    await pool.query(`
+      INSERT INTO twitch_viewer_samples
+        (streamer_id, stream_started_at, viewer_count, stream_title, game_name)
+      VALUES ($1,$2,$3,$4,$5)
+    `, [key, stream.startedAt, Math.max(0, Math.floor(Number(stream.viewerCount) || 0)),
+      String(stream.title || "").slice(0, 500), String(stream.gameName || "").slice(0, 160)]);
+  } catch (error) {
+    streamAnalyticsLastSampleAt.delete(key);
+    console.error("Could not save Twitch viewer sample:", String(error?.message || error));
+  }
+}
+
 async function rememberDonation(streamerId, raw) {
   const donation = raw?.data && typeof raw.data === "object" ? raw.data : raw;
   if (!donation || donation.id == null) return;
@@ -1035,6 +1082,7 @@ const server = http.createServer(async (req, res) => {
         isLive: true, title: live.title || "", gameName: live.game_name || "",
         viewerCount: Number(live.viewer_count || 0), startedAt: live.started_at || null, error: null
       };
+      if (stream.isLive) await recordViewerSample(session.sub, stream);
     } catch (error) {
       stream.error = String(error?.message || error).slice(0, 180);
       console.error("Could not load Twitch live status:", stream.error);
@@ -1048,6 +1096,45 @@ const server = http.createServer(async (req, res) => {
       stream,
       user: { id: session.twitchUserId, login: session.login, displayName: session.displayName }
     });
+  }
+
+  if (req.method === "GET" && pathname === "/api/twitch/analytics") {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
+    if (!pool) return sendJson(res, 503, { ok: false, error: "Database unavailable" });
+    const requestedHours = Number(url.searchParams.get("hours") || 24);
+    const hours = Math.min(168, Math.max(1, Number.isFinite(requestedHours) ? Math.floor(requestedHours) : 24));
+    try {
+      await ensureStreamAnalyticsTable();
+      const result = await pool.query(`
+        SELECT sampled_at, viewer_count, stream_title, game_name, stream_started_at
+        FROM twitch_viewer_samples
+        WHERE streamer_id = $1 AND sampled_at >= NOW() - ($2::text || ' hours')::interval
+        ORDER BY sampled_at ASC
+        LIMIT 2500
+      `, [String(session.sub), hours]);
+      const samples = result.rows.map(row => ({
+        sampledAt: row.sampled_at,
+        viewerCount: Number(row.viewer_count || 0),
+        title: row.stream_title || "",
+        gameName: row.game_name || "",
+        streamStartedAt: row.stream_started_at
+      }));
+      const values = samples.map(item => item.viewerCount);
+      const latest = values.length ? values[values.length - 1] : 0;
+      return sendJson(res, 200, {
+        ok: true, hours, samples,
+        summary: {
+          peakViewers: values.length ? Math.max(...values) : 0,
+          averageViewers: values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0,
+          latestViewers: latest,
+          sampleCount: values.length
+        }
+      });
+    } catch (error) {
+      console.error("Could not load Twitch analytics:", String(error?.message || error));
+      return sendJson(res, 503, { ok: false, error: "Не удалось загрузить аналитику эфира" });
+    }
   }
 
   if (req.method === "GET" && pathname === "/api/twitch/messages") {
@@ -1068,7 +1155,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       service: "E1ectr0 Console API",
-      version: "0.4.1",
+      version: "0.5.0",
       message: "Серверная часть запущена."
     });
   }
