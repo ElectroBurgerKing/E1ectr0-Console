@@ -36,6 +36,12 @@ export default function App() {
   const [chat, setChat] = useState(initialChat);
   const [sound, setSound] = useState(true);
   const [chatAlerts, setChatAlerts] = useState(true);
+  const [chatSound, setChatSound] = useState(() => localStorage.getItem("e1ectr0_chat_sound") || "arcade");
+  const [donationSound, setDonationSound] = useState(() => localStorage.getItem("e1ectr0_donation_sound") || "bright");
+  const [soundVolume, setSoundVolume] = useState(() => Number(localStorage.getItem("e1ectr0_sound_volume") || "65"));
+  const [customSound, setCustomSound] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("e1ectr0_custom_sound") || "null"); } catch { return null; }
+  });
   const lastChatMessageId = useRef(null);
   const audioContextRef = useRef(null);
   const [chatNotification, setChatNotification] = useState(null);
@@ -62,28 +68,72 @@ export default function App() {
     } catch { return false; }
   }
 
-  async function testAlertSound() {
+  async function testAlertSound(kind = chatSound) {
     const ready = await prepareAlertSound(true);
-    if (ready) playAlertSound();
+    if (ready) playAlertSound(kind);
     else notify("Не удалось включить звук. Проверь громкость и разрешения сайта.");
   }
 
-  function playAlertSound() {
+  function playAlertSound(kind = chatSound) {
+    if (kind === "custom" && customSound?.dataUrl) {
+      const audio = new Audio(customSound.dataUrl);
+      audio.volume = Math.max(0, Math.min(1, soundVolume / 100));
+      audio.play().catch(() => notify("Браузер заблокировал пользовательский звук. Нажми «Проверить звук»."));
+      return;
+    }
     const context = audioContextRef.current;
     if (!context || context.state !== "running") return;
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = "triangle";
-    oscillator.frequency.setValueAtTime(740, context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(1040, context.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.32);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + 0.34);
+    const patterns = {
+      arcade: [[660, 0.11, "triangle"], [990, 0.16, "triangle"]],
+      bright: [[880, 0.10, "sine"], [1175, 0.18, "sine"]],
+      pulse: [[520, 0.12, "sawtooth"], [520, 0.12, "sawtooth"], [780, 0.16, "sawtooth"]],
+      retro: [[440, 0.10, "square"], [660, 0.10, "square"], [880, 0.18, "square"]],
+      soft: [[523, 0.22, "sine"], [659, 0.28, "sine"]]
+    };
+    const notes = patterns[kind] || patterns.arcade;
+    let offset = 0;
+    notes.forEach(([frequency, duration, wave]) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const start = context.currentTime + offset;
+      oscillator.type = wave;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.16 * soundVolume / 100, start + 0.018);
+      gain.gain.setValueAtTime(0.16 * soundVolume / 100, start + Math.max(0.025, duration - 0.035));
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.01);
+      offset += duration * 0.72;
+    });
   }
+
+  function importCustomSound(file) {
+    if (!file) return;
+    if (!file.type.startsWith("audio/")) return notify("Выбери аудиофайл.");
+    if (file.size > 1500000) return notify("Файл слишком большой. Максимум — 1,5 МБ.");
+    const reader = new FileReader();
+    reader.onload = () => {
+      const item = { name: file.name, dataUrl: reader.result };
+      try {
+        localStorage.setItem("e1ectr0_custom_sound", JSON.stringify(item));
+        setCustomSound(item);
+        notify("Свой звук загружен!");
+      } catch {
+        notify("Не удалось сохранить файл. Попробуй звук поменьше.");
+      }
+    };
+    reader.onerror = () => notify("Не удалось прочитать аудиофайл.");
+    reader.readAsDataURL(file);
+  }
+
+  useEffect(() => {
+    localStorage.setItem("e1ectr0_chat_sound", chatSound);
+    localStorage.setItem("e1ectr0_donation_sound", donationSound);
+    localStorage.setItem("e1ectr0_sound_volume", String(soundVolume));
+  }, [chatSound, donationSound, soundVolume]);
 
   useEffect(() => {
     let cancelled = false;
@@ -153,7 +203,7 @@ export default function App() {
           if (newest?.id && lastChatMessageId.current && newest.id !== lastChatMessageId.current && chatAlerts) {
             setChatNotification({ name: newest.name, message: newest.message });
             window.setTimeout(() => setChatNotification(null), 5200);
-            if (sound) playAlertSound();
+            if (sound) playAlertSound(chatSound);
           }
           if (newest?.id) lastChatMessageId.current = newest.id;
           setChat(incoming.map(message => ({
@@ -252,7 +302,7 @@ export default function App() {
           {page === "overview" && <Overview donations={donations} chat={chat} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/>}
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
-          {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} onTest={addTestDonation}/>}
+          {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
           {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch}/>}
           {page === "updates" && <UpdatesPage/>}
@@ -323,13 +373,24 @@ function Chat({chat, onTest}) {
   </section>;
 }
 
-function Alerts({sound, setSound, onTestSound, chatAlerts, setChatAlerts, onTest}) {
+function Alerts({sound, setSound, onTestSound, chatAlerts, setChatAlerts, chatSound, setChatSound, donationSound, setDonationSound, soundVolume, setSoundVolume, customSound, onUploadSound, onRemoveSound, onTest}) {
+  const soundOptions = [{value:"arcade",label:"Arcade — игровой сигнал"},{value:"bright",label:"Bright — яркий двойной сигнал"},{value:"pulse",label:"Pulse — электронный пульс"},{value:"retro",label:"Retro — 8-bit"},{value:"soft",label:"Soft — мягкий сигнал"},...(customSound?[{value:"custom",label:"Мой звук — "+customSound.name}]:[])];
   return <div className="two-columns">
     <section className="panel"><div className="panel-heading"><div><h2>Настройки уведомлений</h2><p>Управление событиями</p></div><Bell size={20} className="heading-icon"/></div>
       <label className="toggle-row"><span><b>Звук уведомлений</b><small>Воспроизводить звук при новом событии</small></span><input type="checkbox" checked={sound} onChange={e=>setSound(e.target.checked)}/></label>
       <label className="toggle-row"><span><b>Уведомления о донатах</b><small>Показывать новые поступления</small></span><input type="checkbox" defaultChecked/></label>
       <label className="toggle-row"><span><b>Сообщения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" checked={chatAlerts} onChange={e=>setChatAlerts(e.target.checked)}/></label>
-      <div className="alert-actions"><button className="primary-button" onClick={onTestSound}><Volume2 size={17}/> Проверить звук</button><button className="secondary-button" onClick={onTest}><Bell size={17}/> Тестовый донат</button></div>
+      <div className="sound-studio">
+        <div className="sound-studio-title"><Volume2 size={17}/><div><b>Звуковая студия</b><small>Выбери сигнал для каждого события</small></div></div>
+        <label className="sound-field"><span>Звук сообщения чата</span><select value={chatSound} onChange={e=>setChatSound(e.target.value)}>{soundOptions.map(option=><option value={option.value} key={option.value}>{option.label}</option>)}</select></label>
+        <button className="secondary-button sound-preview-button" onClick={()=>onTestSound(chatSound)}><Volume2 size={15}/> Прослушать звук чата</button>
+        <label className="sound-field"><span>Звук доната</span><select value={donationSound} onChange={e=>setDonationSound(e.target.value)}>{soundOptions.map(option=><option value={option.value} key={option.value}>{option.label}</option>)}</select></label>
+        <button className="secondary-button sound-preview-button" onClick={()=>onTestSound(donationSound)}><Volume2 size={15}/> Прослушать звук доната</button>
+        <label className="volume-field"><span>Громкость <b>{soundVolume}%</b></span><input type="range" min="0" max="100" value={soundVolume} onChange={e=>setSoundVolume(Number(e.target.value))}/></label>
+        <div className="custom-sound-row"><div><b>Свой звук</b><small>{customSound ? "Загружен: "+customSound.name : "MP3, WAV, OGG и другие аудиофайлы · до 1,5 МБ"}</small></div><label className="secondary-button upload-sound-button">Загрузить<input type="file" accept="audio/*" onChange={e=>{onUploadSound(e.target.files?.[0]);e.target.value="";}}/></label></div>
+        {customSound && <button className="remove-sound-button" onClick={onRemoveSound}>Удалить свой звук</button>}
+      </div>
+      <div className="alert-actions"><button className="primary-button" onClick={()=>onTestSound(chatSound)}><Volume2 size={17}/> Проверить звук</button><button className="secondary-button" onClick={onTest}><Bell size={17}/> Тестовый донат</button></div>
     </section>
     <section className="panel preview-panel"><div className="panel-heading"><div><h2>Предпросмотр</h2><p>Так будет выглядеть событие</p></div></div><div className="alert-preview"><div className="preview-crown"><Crown/></div><span className="preview-kicker">НОВАЯ ПОДДЕРЖКА</span><strong>DarkPhoenix</strong><b>задонатил 500 ₽</b><p>Спасибо за классный стрим! 💜</p></div><p className="preview-caption">Это только предпросмотр в панели, не оверлей в эфире.</p></section>
   </div>;
