@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E1ectr0 Console — Video Component</title>
+  <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>
+  <style>
+    *{box-sizing:border-box}
+    html,body{width:100%;height:100%;margin:0;background:transparent;overflow:hidden;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#fff}
+    body{display:flex;align-items:flex-end;justify-content:center;padding:12px}
+    #alert{width:min(100%,520px);display:none;position:relative;overflow:hidden;border:1px solid rgba(190,164,255,.55);border-radius:16px;padding:13px 16px;background:linear-gradient(120deg,rgba(18,16,31,.96),rgba(40,29,67,.94));box-shadow:0 12px 40px rgba(0,0,0,.4),0 0 28px rgba(139,92,246,.2);backdrop-filter:blur(12px);transform:translateY(12px);opacity:0;transition:opacity .25s ease,transform .25s ease}
+    #alert.show{display:block;opacity:1;transform:translateY(0)}
+    #alert:before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--accent,#a78bfa)}
+    .row{display:flex;align-items:center;gap:10px}
+    .icon{width:36px;height:36px;flex:0 0 36px;border-radius:11px;display:grid;place-items:center;background:rgba(167,139,250,.16);font-size:18px}
+    .content{min-width:0;flex:1}
+    .tag{font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:#c5b4ff;font-weight:800;margin-bottom:3px}
+    .name{font-size:16px;font-weight:800;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .amount{font-size:13px;font-weight:800;color:#d9ccff;white-space:nowrap}
+    .message{font-size:12px;color:#d1ccdf;margin-top:5px;line-height:1.35;overflow-wrap:anywhere}
+    #status{position:absolute;right:9px;top:7px;font-size:8px;color:rgba(255,255,255,.4);letter-spacing:1px}
+    @media(prefers-reduced-motion:reduce){#alert{transition:none}}
+  </style>
+</head>
+<body>
+  <section id="alert" role="status" aria-live="polite">
+    <span id="status">E1ECTR0</span>
+    <div class="row">
+      <div class="icon" id="icon">✦</div>
+      <div class="content">
+        <div class="tag" id="tag">НОВОЕ СОБЫТИЕ</div>
+        <div class="name" id="name">E1ectr0 Console</div>
+        <div class="message" id="message"></div>
+      </div>
+      <div class="amount" id="amount"></div>
+    </div>
+  </section>
+  <script>
+    (function(){
+      const API="https://e1ectr0-console-api.layero.app";
+      const card=document.getElementById("alert");
+      const el={icon:document.getElementById("icon"),tag:document.getElementById("tag"),name:document.getElementById("name"),message:document.getElementById("message"),amount:document.getElementById("amount")};
+      let channelId="",config={template:"neon",duration:6,accent:"#a78bfa",donations:true,chat:true};
+      let first=true,seenDonations=new Set(),seenChat=new Set(),queue=[],hideTimer=null,polling=false;
+      function show(type,item){
+        if(type==="donation"&&!config.donations||type==="chat"&&!config.chat)return;
+        el.icon.textContent=type==="donation"?"✦":"✉";
+        el.tag.textContent=type==="donation"?"НОВЫЙ ДОНАТ":"СООБЩЕНИЕ ЧАТА";
+        el.name.textContent=String(type==="donation"?(item.name||"Анонимный зритель"):(item.displayName||item.username||"Зритель")).slice(0,90);
+        el.message.textContent=String(item.message||"").slice(0,220);
+        el.amount.textContent=type==="donation"&&item.amount!=null?String(item.amount)+" "+String(item.currency||""):"";
+        card.style.setProperty("--accent",config.accent||"#a78bfa");
+        card.style.display="block";
+        requestAnimationFrame(()=>card.classList.add("show"));
+        clearTimeout(hideTimer);
+        hideTimer=setTimeout(()=>{card.classList.remove("show");setTimeout(()=>{if(!card.classList.contains("show"))card.style.display="none"},260)},Math.max(3,Math.min(15,Number(config.duration)||6))*1000);
+      }
+      async function poll(){
+        if(!channelId||polling)return;
+        polling=true;
+        try{
+          const response=await fetch(API+"/api/overlay/extension/"+encodeURIComponent(channelId),{cache:"no-store"});
+          if(!response.ok)throw new Error("HTTP "+response.status);
+          const data=await response.json();config=data.config||config;
+          if(first){
+            (data.donations||[]).forEach(x=>seenDonations.add(String(x.id)));
+            (data.chat||[]).forEach(x=>seenChat.add(String(x.id||x.time)+":"+String(x.message)));
+            first=false;
+          }else{
+            (data.donations||[]).slice().reverse().forEach(x=>{const id=String(x.id);if(!seenDonations.has(id)){seenDonations.add(id);queue.push({type:"donation",item:x})}});
+            (data.chat||[]).slice().reverse().forEach(x=>{const id=String(x.id||x.time)+":"+String(x.message);if(!seenChat.has(id)){seenChat.add(id);queue.push({type:"chat",item:x})}});
+            if(queue.length){const next=queue.shift();show(next.type,next.item)}
+          }
+        }catch(error){console.warn("E1ectr0 video component:",error.message)}
+        finally{polling=false}
+      }
+      if(window.Twitch&&Twitch.ext){
+        Twitch.ext.onAuthorized(()=>{});
+        Twitch.ext.onContext(ctx=>{
+          if(ctx&&ctx.channelId&&channelId!==String(ctx.channelId)){
+            channelId=String(ctx.channelId);first=true;seenDonations.clear();seenChat.clear();queue=[];poll();
+          }
+        });
+      }
+      setInterval(poll,2000);
+    })();
+  </script>
+</body>
+</html>
