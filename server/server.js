@@ -119,80 +119,159 @@ const chatConnections = new Map();
 const chatMessages = new Map();
 
 async function startChatConnection(streamerId, twitchUserId) {
-  if (chatConnections.has(streamerId)) return;
-  const result = await pool.query(
-    `SELECT access_token_ciphertext, access_token_iv, access_token_tag
-     FROM streamer_credentials WHERE streamer_id = $1`,
-    [streamerId]
-  );
-  const row = result.rows[0];
-  if (!row) return;
-  const accessToken = decryptToken(row, "access_token");
-  const ws = new WebSocket("wss://eventsub.wss.twitch.tv/ws");
-  const state = { ws, connected: false, connecting: true };
+  const existing = chatConnections.get(streamerId);
+  if (existing && existing.ws?.readyState !== WebSocket.CLOSED) return;
+
+  const state = { ws: null, connected: false, connecting: true, subscribed: false, phase: "loading_token", error: null };
   chatConnections.set(streamerId, state);
 
-  ws.addEventListener("message", async (message) => {
-    let packet;
-    try { packet = JSON.parse(String(message.data)); } catch { return; }
-    const type = packet.metadata?.message_type;
-    if (type === "session_welcome") {
+  try {
+    const result = await pool.query(
+      `SELECT access_token_ciphertext, access_token_iv, access_token_tag, scopes
+       FROM streamer_credentials WHERE streamer_id = $1`,
+      [streamerId]
+    );
+    const row = result.rows[0];
+    if (!row) {
       state.connecting = false;
-      state.connected = true;
-      const sessionId = packet.payload?.session?.id;
-      if (!sessionId) return;
-      try {
-        const response = await fetch("https://api.twitch.tv/helix/eventsub/subscriptions", {
-          method: "POST",
-          headers: {
-            "Client-ID": process.env.TWITCH_CLIENT_ID,
-            "Authorization": `Bearer ${accessToken}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            type: "channel.chat.message",
-            version: "1",
-            condition: { broadcaster_user_id: twitchUserId, user_id: twitchUserId },
-            transport: { method: "websocket", session_id: sessionId }
-          }),
-          signal: AbortSignal.timeout(12000)
-        });
-        if (!response.ok) {
-          const detail = await response.text();
-          state.error = `Twitch subscription failed (${response.status}): ${detail.slice(0, 300)}`;
-          console.error(state.error);
-        } else {
-          state.subscribed = true;
-          console.log("Twitch chat EventSub subscription enabled");
-        }
-      } catch (error) {
-        state.error = "Twitch EventSub subscription request failed";
-        console.error(state.error, error);
-      }
-    } else if (type === "notification" &&
-               packet.payload?.subscription?.type === "channel.chat.message") {
-      const event = packet.payload.event;
-      if (!event) return;
-      const list = chatMessages.get(streamerId) || [];
-      list.unshift({
-        id: event.message_id || `${Date.now()}-${Math.random()}`,
-        name: event.chatter_user_name || event.chatter_user_login || "Twitch viewer",
-        color: event.color || "#a78bfa",
-        message: event.message?.text || "",
-        time: new Date().toISOString()
-      });
-      chatMessages.set(streamerId, list.slice(0, 100));
-    } else if (type === "session_reconnect") {
-      state.reconnectUrl = packet.payload?.session?.reconnect_url;
+      state.phase = "missing_credentials";
+      state.error = "Не найдены сохранённые данные Twitch. Переподключи аккаунт.";
+      return;
     }
-  });
 
-  ws.addEventListener("close", () => {
-    chatConnections.delete(streamerId);
-  });
-  ws.addEventListener("error", () => {
-    state.error = "Twitch chat WebSocket connection error";
-  });
+    const scopes = Array.isArray(row.scopes) ? row.scopes : [];
+    if (!scopes.includes("user:read:chat")) {
+      state.connecting = false;
+      state.phase = "missing_scope";
+      state.error = "Twitch не выдал разрешение user:read:chat. Переподключи аккаунт и подтверди доступ к чтению чата.";
+      return;
+    }
+
+    const accessToken = decryptToken(row, "access_token");
+    const ws = new WebSocket("wss://eventsub.wss.twitch.tv/ws");
+    state.ws = ws;
+    state.phase = "websocket_connecting";
+
+    const welcomeTimer = setTimeout(() => {
+      if (!state.connected && !state.error) {
+        state.connecting = false;
+        state.phase = "welcome_timeout";
+        state.error = "Twitch не подтвердил WebSocket-подключение за 15 секунд.";
+        try { ws.close(); } catch {}
+      }
+    }, 15000);
+
+    ws.addEventListener("open", () => {
+      state.phase = "websocket_open";
+      console.log("Twitch EventSub WebSocket opened");
+    });
+
+    ws.addEventListener("message", async (message) => {
+      let packet;
+      try { packet = JSON.parse(String(message.data)); } catch { return; }
+      const type = packet.metadata?.message_type;
+
+      if (type === "session_welcome") {
+        clearTimeout(welcomeTimer);
+        state.connecting = false;
+        state.connected = true;
+        state.phase = "subscribing";
+        const sessionId = packet.payload?.session?.id;
+        if (!sessionId) {
+          state.phase = "invalid_welcome";
+          state.error = "Twitch прислал подтверждение без идентификатора сессии.";
+          return;
+        }
+
+        const subscriptionTimer = setTimeout(() => {
+          if (!state.subscribed && !state.error) {
+            state.phase = "subscription_timeout";
+            state.error = "Twitch не подтвердил подписку на сообщения чата за 15 секунд.";
+          }
+        }, 15000);
+
+        try {
+          const response = await fetch("https://api.twitch.tv/helix/eventsub/subscriptions", {
+            method: "POST",
+            headers: {
+              "Client-ID": process.env.TWITCH_CLIENT_ID,
+              "Authorization": `Bearer ${accessToken}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              type: "channel.chat.message",
+              version: "1",
+              condition: { broadcaster_user_id: twitchUserId, user_id: twitchUserId },
+              transport: { method: "websocket", session_id: sessionId }
+            }),
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!response.ok) {
+            clearTimeout(subscriptionTimer);
+            const detail = await response.text();
+            state.phase = "subscription_error";
+            state.error = `Twitch отклонил подписку (${response.status}): ${detail.slice(0, 300)}`;
+            console.error(state.error);
+          } else {
+            clearTimeout(subscriptionTimer);
+            state.subscribed = true;
+            state.phase = "connected";
+            state.error = null;
+            console.log("Twitch chat EventSub subscription enabled");
+          }
+        } catch (error) {
+          clearTimeout(subscriptionTimer);
+          state.phase = "subscription_error";
+          state.error = "Не удалось отправить запрос подписки Twitch: " + String(error?.message || error).slice(0, 180);
+          console.error(state.error);
+        }
+      } else if (type === "notification" &&
+                 packet.payload?.subscription?.type === "channel.chat.message") {
+        const event = packet.payload.event;
+        if (!event) return;
+        const list = chatMessages.get(streamerId) || [];
+        list.unshift({
+          id: event.message_id || `${Date.now()}-${Math.random()}`,
+          name: event.chatter_user_name || event.chatter_user_login || "Twitch viewer",
+          color: event.color || "#a78bfa",
+          message: event.message?.text || "",
+          time: new Date().toISOString()
+        });
+        chatMessages.set(streamerId, list.slice(0, 100));
+      } else if (type === "session_reconnect") {
+        state.phase = "reconnecting";
+        state.reconnectUrl = packet.payload?.session?.reconnect_url;
+        state.error = "Twitch запросил переподключение EventSub; автоматический переход ещё не реализован.";
+      } else if (type === "session_revoke") {
+        state.subscribed = false;
+        state.phase = "revoked";
+        state.error = "Twitch отозвал подписку на чат. Переподключи Twitch в настройках.";
+      }
+    });
+
+    ws.addEventListener("close", (event) => {
+      clearTimeout(welcomeTimer);
+      if (chatConnections.get(streamerId) === state) {
+        if (!state.error) {
+          state.phase = "disconnected";
+          state.error = `WebSocket Twitch закрыл соединение (код ${event.code || "не указан"}).`;
+        }
+        chatConnections.delete(streamerId);
+      }
+    });
+
+    ws.addEventListener("error", () => {
+      state.connecting = false;
+      state.phase = "websocket_error";
+      state.error = "Ошибка WebSocket при подключении к Twitch EventSub.";
+      console.error(state.error);
+    });
+  } catch (error) {
+    state.connecting = false;
+    state.phase = "startup_error";
+    state.error = "Не удалось запустить подключение Twitch: " + String(error?.message || error).slice(0, 180);
+    console.error(state.error);
+  }
 }
 
 
@@ -415,6 +494,7 @@ const server = http.createServer(async (req, res) => {
       configured,
       connected: true,
       chatConnected: Boolean(chatState?.connected && chatState?.subscribed),
+      chatPhase: chatState?.phase || "not_started",
       chatError: chatState?.error || null,
       user: {
         id: session.twitchUserId,
