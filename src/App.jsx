@@ -40,6 +40,8 @@ export default function App() {
   const [sound, setSound] = useState(true);
   const [chatAlerts, setChatAlerts] = useState(true);
   const lastChatMessageId = useRef(null);
+  const audioContextRef = useRef(null);
+  const [chatNotification, setChatNotification] = useState(null);
   const [toast, setToast] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [theme, setTheme] = useState("neon");
@@ -50,6 +52,31 @@ export default function App() {
   function notify(message) {
     setToast(message);
     window.setTimeout(() => setToast(""), 2600);
+  }
+
+  function prepareAlertSound(enabled) {
+    if (!enabled || typeof window === "undefined") return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!audioContextRef.current) audioContextRef.current = new AudioContextClass();
+    if (audioContextRef.current.state === "suspended") audioContextRef.current.resume().catch(() => {});
+  }
+
+  function playAlertSound() {
+    const context = audioContextRef.current;
+    if (!context || context.state !== "running") return;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "triangle";
+    oscillator.frequency.setValueAtTime(740, context.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(1040, context.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.32);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.34);
   }
 
   useEffect(() => {
@@ -118,7 +145,9 @@ export default function App() {
           const incoming = data.messages || [];
           const newest = incoming[0];
           if (newest?.id && lastChatMessageId.current && newest.id !== lastChatMessageId.current && chatAlerts) {
-            notify("Новое сообщение от " + newest.name + ": " + newest.message);
+            setChatNotification({ name: newest.name, message: newest.message });
+            window.setTimeout(() => setChatNotification(null), 5200);
+            if (sound) playAlertSound();
           }
           if (newest?.id) lastChatMessageId.current = newest.id;
           setChat(incoming.map(message => ({
@@ -136,7 +165,7 @@ export default function App() {
     loadMessages();
     const timer = window.setInterval(loadMessages, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [twitchStatus.connected, chatAlerts]);
+  }, [twitchStatus.connected, chatAlerts, sound]);
 
   useEffect(() => {
     if (!settingsReady) return;
@@ -224,6 +253,11 @@ export default function App() {
         </div>
       </main>
       {toast && <div className="toast"><CheckCircle2 size={17}/>{toast}</div>}
+      {chatNotification && <div className="game-alert" role="status">
+        <div className="game-alert-top"><span className="game-alert-dot"/> LIVE CHAT <span className="game-alert-tag">TWITCH</span></div>
+        <strong>{chatNotification.name}</strong>
+        <p>{chatNotification.message}</p>
+      </div>}
     </div>
   );
 }
@@ -265,7 +299,7 @@ function Overview({donations, chat, onDonation, onChat, sound, setSound, setPage
         <div className="chat-list">{chat.slice(0,4).map((m,i)=><div className="chat-row" key={i}><strong style={{color:m.color}}>{m.name}</strong><span>{m.message}</span></div>)}</div>
       </section>
     </div>
-    <div className="notice"><div className="notice-icon"><Radio size={19}/></div><div><strong>Сейчас включён демонстрационный режим</strong><p>Здесь используются примеры событий. Подключение DonationAlerts и Twitch добавим следующим этапом.</p></div></div>
+    <div className="notice"><div className="notice-icon"><Radio size={19}/></div><div><strong>Сейчас включён демонстрационный режим</strong><p>Twitch-чат уже подключён. Интеграцию DonationAlerts добавим следующим этапом.</p></div></div>
   </>;
 }
 
@@ -284,7 +318,7 @@ function Chat({chat, onTest}) {
 function Alerts({sound, setSound, chatAlerts, setChatAlerts, onTest}) {
   return <div className="two-columns">
     <section className="panel"><div className="panel-heading"><div><h2>Настройки уведомлений</h2><p>Управление событиями</p></div><Bell size={20} className="heading-icon"/></div>
-      <label className="toggle-row"><span><b>Звук уведомлений</b><small>Воспроизводить звук при новом событии</small></span><input type="checkbox" checked={sound} onChange={e=>setSound(e.target.checked)}/></label>
+      <label className="toggle-row"><span><b>Звук уведомлений</b><small>Воспроизводить звук при новом событии</small></span><input type="checkbox" checked={sound} onChange={e=>{setSound(e.target.checked); prepareAlertSound(e.target.checked);}}/></label>
       <label className="toggle-row"><span><b>Уведомления о донатах</b><small>Показывать новые поступления</small></span><input type="checkbox" defaultChecked/></label>
       <label className="toggle-row"><span><b>Сообщения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" checked={chatAlerts} onChange={e=>setChatAlerts(e.target.checked)}/></label>
       <button className="primary-button" onClick={onTest}><Bell size={17}/> Проверить уведомление</button>
