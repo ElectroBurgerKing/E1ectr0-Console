@@ -281,6 +281,8 @@ const server = http.createServer(async (req, res) => {
     authorize.searchParams.set("client_id", process.env.TWITCH_CLIENT_ID);
     authorize.searchParams.set("redirect_uri", process.env.TWITCH_REDIRECT_URI);
     authorize.searchParams.set("response_type", "code");
+    authorize.searchParams.set("scope", "user:read:chat user:write:chat");
+    authorize.searchParams.set("force_verify", "true");
     authorize.searchParams.set("state", state);
     return redirect(res, authorize.toString(), [
       `${STATE_COOKIE}=${encodeURIComponent(state)}; HttpOnly; Secure; SameSite=Lax; Path=/auth/twitch/callback; Max-Age=600`
