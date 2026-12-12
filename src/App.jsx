@@ -461,7 +461,7 @@ export default function App() {
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
-          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} wallpaper={wallpaper} setWallpaper={setWallpaper} motion={motion} setMotion={setMotion} overlayConfig={overlayConfig} setOverlayConfig={setOverlayConfig}/>}
+          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} wallpaper={wallpaper} setWallpaper={setWallpaper} motion={motion} setMotion={setMotion} overlayConfig={overlayConfig} setOverlayConfig={setOverlayConfig} deviceId={getDeviceId()}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
           {page === "updates" && <UpdatesPage/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
@@ -754,7 +754,7 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
   </div>;
 }
 
-function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper, motion, setMotion, overlayConfig, setOverlayConfig}) {
+function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper, motion, setMotion, overlayConfig, setOverlayConfig, deviceId}) {
   const themes = [
     ["neon","Neon Gaming","Фиолетовый неон · универсальная тема","🎮"],
     ["minimal","Minimal Dark","Чистый интерфейс без лишнего шума","◼"],
@@ -767,6 +767,26 @@ function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper
   ];
   const [presetName,setPresetName]=useState("");
   const [presets,setPresets]=useState(()=>{try{return JSON.parse(localStorage.getItem("e1ectr0_appearance_presets")||"[]")}catch{return[]}});
+  const [profilesLoaded,setProfilesLoaded]=useState(false);
+  const [profileSync,setProfileSync]=useState("Загружаем профили…");
+  useEffect(()=>{
+    let active=true;
+    fetch(`${API_URL}/api/appearance/profiles?deviceId=${encodeURIComponent(deviceId)}`)
+      .then(async response=>{if(!response.ok)throw new Error("Не удалось загрузить профили");return response.json()})
+      .then(data=>{if(!active)return;if(data.ok&&Array.isArray(data.profiles)){setPresets(data.profiles);localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(data.profiles));setProfileSync("Профили синхронизированы с сервером")}else setProfileSync("Локальные профили")})
+      .catch(()=>{if(active)setProfileSync("Работаем с профилями этого устройства")})
+      .finally(()=>{if(active)setProfilesLoaded(true)});
+    return()=>{active=false};
+  },[deviceId]);
+  useEffect(()=>{
+    if(!profilesLoaded)return;
+    const timer=window.setTimeout(()=>{
+      fetch(API_URL+"/api/appearance/profiles",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({deviceId,profiles:presets})})
+        .then(response=>{if(!response.ok)throw new Error("save failed");setProfileSync("Сохранено в аккаунте устройства")})
+        .catch(()=>setProfileSync("Не удалось синхронизировать — сохранено локально"));
+    },650);
+    return()=>window.clearTimeout(timer);
+  },[presets,profilesLoaded,deviceId]);
   const gameModes=[
     {name:"FORTNITE",theme:"battle",accent:"#54c9ff",symbol:"⚡"},
     {name:"COUNTER-STRIKE",theme:"tactical",accent:"#b5d65b",symbol:"⌖"},
@@ -819,7 +839,7 @@ function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper
       <div className="panel-heading"><div><h2>Мои профили оформления</h2><p>Сохраняй наборы и переключайся между ними в один клик</p></div><Crown size={20} className="heading-icon"/></div>
       <div className="preset-create"><input value={presetName} onChange={e=>setPresetName(e.target.value)} maxLength={24} placeholder="Название профиля, например «Мой Fortnite»"/><button className="primary-button" onClick={savePreset} disabled={!presetName.trim()}><CheckCircle2 size={16}/> Сохранить профиль</button></div>
       {presets.length?<div className="saved-presets">{presets.map(p=><div className="saved-preset" key={p.id}><span className="preset-color" style={{background:p.accent}}/><div><b>{p.name}</b><small>{themes.find(t=>t[0]===p.theme)?.[1]||p.theme} · {p.accent}</small></div><button className="secondary-button small" onClick={()=>applyPreset(p)}>Применить</button><button className="preset-delete" aria-label="Удалить профиль" onClick={()=>removePreset(p.id)}><X size={15}/></button></div>)}</div>:<div className="preset-empty"><Sparkles size={18}/><span>Пока нет сохранённых профилей. Настрой тему и цвет, затем сохрани первый набор.</span></div>}
-      <p className="storage-note">Профили пока хранятся в браузере на этом устройстве. Серверная синхронизация профилей будет отдельным этапом; подключения и данные стрима не затрагиваются.</p>
+      <p className="storage-note">{profileSync}. Профили привязаны к этому устройству; для переноса между устройствами позже добавим вход и привязку к Twitch.</p>
     </section>
   </div>;
 }
