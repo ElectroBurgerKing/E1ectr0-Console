@@ -178,6 +178,69 @@ async function rememberDonation(streamerId, raw) {
   }
 }
 
+async function getDonationAlertsAccessToken(streamerId) {
+  if (!pool) throw new Error("Database unavailable");
+  const result = await pool.query(
+    `SELECT access_token_ciphertext, access_token_iv, access_token_tag,
+            refresh_token_ciphertext, refresh_token_iv, refresh_token_tag,
+            token_expires_at
+     FROM donationalerts_credentials
+     WHERE streamer_id = $1`,
+    [String(streamerId)]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+
+  const expiresAt = row.token_expires_at ? new Date(row.token_expires_at).getTime() : 0;
+  if (expiresAt > Date.now() + 60_000) {
+    return decryptToken(row, "access_token");
+  }
+
+  const clientId = process.env.DONATIONALERTS_CLIENT_ID;
+  const clientSecret = process.env.DONATIONALERTS_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    throw new Error("DonationAlerts OAuth credentials are not configured");
+  }
+
+  const refreshToken = decryptToken(row, "refresh_token");
+  const response = await fetch("https://www.donationalerts.com/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret
+    }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) {
+    const details = await response.text().catch(() => "");
+    console.error("DonationAlerts token refresh failed:", response.status, details.slice(0, 300));
+    throw new Error("DonationAlerts token refresh failed (" + response.status + ")");
+  }
+
+  const tokens = await response.json();
+  if (!tokens.access_token) throw new Error("DonationAlerts refresh response did not contain an access token");
+  const access = encryptToken(tokens.access_token);
+  const refresh = encryptToken(tokens.refresh_token || refreshToken);
+  const expiresIn = Number(tokens.expires_in || 0);
+  await pool.query(
+    `UPDATE donationalerts_credentials
+     SET access_token_ciphertext=$2, access_token_iv=$3, access_token_tag=$4,
+         refresh_token_ciphertext=$5, refresh_token_iv=$6, refresh_token_tag=$7,
+         token_expires_at=$8, updated_at=NOW()
+     WHERE streamer_id=$1`,
+    [
+      String(streamerId),
+      access.ciphertext, access.iv, access.tag,
+      refresh.ciphertext, refresh.iv, refresh.tag,
+      new Date(Date.now() + Math.max(expiresIn, 60) * 1000)
+    ]
+  );
+  return tokens.access_token;
+}
+
 async function startDonationAlertsConnection(streamerId) {
   const key = String(streamerId);
   const existing = donationConnections.get(key);
