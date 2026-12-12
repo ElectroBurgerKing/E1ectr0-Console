@@ -778,7 +778,7 @@ function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper
     let active=true;
     fetch(`${API_URL}/api/appearance/profiles?deviceId=${encodeURIComponent(deviceId)}`)
       .then(async response=>{if(!response.ok)throw new Error("Не удалось загрузить профили");return response.json()})
-      .then(data=>{if(!active)return;if(data.ok&&Array.isArray(data.profiles)){setPresets(data.profiles);localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(data.profiles));setProfileSync("Профили синхронизированы с сервером")}else setProfileSync("Локальные профили")})
+      .then(data=>{if(!active)return;if(data.ok&&Array.isArray(data.profiles)){setPresets(data.profiles.slice(0,8));localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(data.profiles.slice(0,8)));setProfileSync("Профили синхронизированы с сервером")}else setProfileSync("Локальные профили")})
       .catch(()=>{if(active)setProfileSync("Работаем с профилями этого устройства")})
       .finally(()=>{if(active)setProfilesLoaded(true)});
     return()=>{active=false};
@@ -802,7 +802,7 @@ function Appearance({theme, setTheme, accent, setAccent, wallpaper, setWallpaper
   ];
   function savePreset(){
     const name=presetName.trim(); if(!name)return;
-    const next=[{id:Date.now(),name,theme,accent,wallpaper,motion},...presets].slice(0,12);
+    const next=[{id:Date.now(),name,theme,accent,wallpaper,motion},...presets].slice(0,8);
     setPresets(next);localStorage.setItem("e1ectr0_appearance_presets",JSON.stringify(next));setPresetName("");
   }
   function applyPreset(p){setTheme(p.theme);setAccent(p.accent);setWallpaper(p.wallpaper||"");setMotion(p.motion!==false)}
