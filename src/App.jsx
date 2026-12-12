@@ -516,6 +516,31 @@ function Overview({donations, chat, twitchStatus, donationalertsStatus, onDonati
       <button className="secondary-button" onClick={onChat}><MessageCircle size={17}/> Тестовое сообщение</button>
       <button className="secondary-button sound-button" onClick={() => setSound(!sound)}>{sound ? <Volume2 size={17}/> : <VolumeX size={17}/>} Звук {sound ? "включён" : "выключен"}</button>
     </div>
+    <section className="connection-hub">
+      <div className="connection-hub-heading">
+        <div><div className="eyebrow"><Activity size={13}/> SYSTEM STATUS</div><h2>Центр подключений</h2><p>Все сервисы трансляции — под контролем.</p></div>
+        <button className="text-button" onClick={() => setPage("settings")}>Настроить <ChevronRight size={15}/></button>
+      </div>
+      <div className="connection-hub-grid">
+        <button className={`connection-tile ${twitchStatus?.connected ? "is-connected" : ""}`} onClick={() => setPage("settings")}>
+          <span className="connection-tile-icon twitch"><Radio size={19}/></span>
+          <span className="connection-tile-copy"><strong>Twitch</strong><small>{twitchStatus?.connected ? (twitchStatus?.user?.displayName || twitchStatus?.user?.login || "Аккаунт подключён") : "Чат и данные трансляции"}</small></span>
+          <span className="connection-tile-state"><i/>{twitchStatus?.connected ? "Подключён" : "Подключить"}</span>
+          <ChevronRight className="connection-tile-arrow" size={16}/>
+        </button>
+        <button className={`connection-tile ${donationalertsStatus?.connected ? "is-connected" : ""}`} onClick={() => setPage("settings")}>
+          <span className="connection-tile-icon donations"><Heart size={19}/></span>
+          <span className="connection-tile-copy"><strong>DonationAlerts</strong><small>{donationalertsStatus?.connected ? (donationalertsStatus?.user?.name || "Получение донатов включено") : "Донаты и уведомления"}</small></span>
+          <span className="connection-tile-state"><i/>{donationalertsStatus?.connected ? "Подключён" : "Подключить"}</span>
+          <ChevronRight className="connection-tile-arrow" size={16}/>
+        </button>
+      </div>
+      <div className="control-shortcuts">
+        <button onClick={() => setPage("overlays")}><Sparkles size={15}/> Студия оверлеев</button>
+        <button onClick={() => setPage("alerts")}><Volume2 size={15}/> Звуки и уведомления</button>
+        <button onClick={() => setPage("chat")}><MessageCircle size={15}/> Управление чатом</button>
+      </div>
+    </section>
     <ActivityWidget chat={chat} donations={donations} setPage={setPage}/>
     <div className="two-columns">
       <section className="panel">
