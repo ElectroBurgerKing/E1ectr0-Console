@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Activity, Bell, MessageCircle, Heart, Palette, Settings, LayoutDashboard,
+  Activity, Bell, MessageCircle, Heart, Palette, Settings, LayoutDashboard, TrendingUp, Users, Eye,
   Gamepad2, Radio, CircleDollarSign, Send, Volume2, VolumeX, Link2,
   ChevronRight, Crown, Sparkles, CheckCircle2, Clock3, Menu, X, Newspaper
 } from "lucide-react";
@@ -22,6 +22,7 @@ const initialChat = [];
 
 const nav = [
   ["overview", "Обзор", LayoutDashboard],
+  ["analytics", "Аналитика", TrendingUp],
   ["donations", "Донаты", Heart],
   ["chat", "Чат", MessageCircle],
   ["alerts", "Уведомления", Bell],
@@ -56,6 +57,10 @@ export default function App() {
   const [donationalertsStatus, setDonationalertsStatus] = useState({ connected: false, configured: false, user: null });
   const [donationalertsLoading, setDonationalertsLoading] = useState(true);
   const [donationalertsEventsStatus, setDonationalertsEventsStatus] = useState({ connected: false, phase: "not_started", error: null });
+  const [analyticsHours, setAnalyticsHours] = useState(24);
+  const [analyticsData, setAnalyticsData] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
 
   function notify(message) {
     setToast(message);
@@ -209,6 +214,27 @@ export default function App() {
       window.clearInterval(statusTimer);
     };
   }, []);
+
+  useEffect(() => {
+    if (page !== "analytics" || !twitchStatus.connected) return;
+    let cancelled = false;
+    const loadAnalytics = async () => {
+      setAnalyticsLoading(true);
+      try {
+        const response = await fetch(`${API_URL}/api/twitch/analytics?hours=${analyticsHours}`, { credentials: "include" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        if (!cancelled) { setAnalyticsData(data); setAnalyticsError(""); }
+      } catch (error) {
+        if (!cancelled) setAnalyticsError(error.message || "Не удалось загрузить аналитику");
+      } finally {
+        if (!cancelled) setAnalyticsLoading(false);
+      }
+    };
+    loadAnalytics();
+    const timer = window.setInterval(loadAnalytics, 60000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [page, twitchStatus.connected, analyticsHours]);
 
   function connectTwitch() {
     window.location.assign(`${API_URL}/auth/twitch`);
@@ -413,6 +439,7 @@ export default function App() {
             <div className={`stream-state ${twitchStatus?.stream?.isLive ? "is-live" : ""}`}><span className="state-dot"/> {twitchStatus?.stream?.isLive ? `В ЭФИРЕ · ${Number(twitchStatus.stream.viewerCount || 0).toLocaleString("ru-RU")} зрителей` : twitchStatus?.stream?.error ? "Статус эфира недоступен" : "Сейчас не в эфире"}</div>
           </div>
 
+          {page === "analytics" && <AnalyticsPage data={analyticsData} loading={analyticsLoading} error={analyticsError} hours={analyticsHours} setHours={setAnalyticsHours} connected={twitchStatus.connected}/>}
           {page === "overview" && <Overview donations={donations} chat={chat} twitchStatus={twitchStatus} donationalertsStatus={donationalertsStatus} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/> }
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
@@ -446,7 +473,8 @@ function pageDescription(page) {
     alerts:"Настрой уведомления, звук и предпросмотр.",
     appearance:"Выбери внешний вид своей панели.",
     settings:"Подключения и параметры проекта.",
-    updates:"История новых функций и улучшений E1ectr0 Console."
+    updates:"История новых функций и улучшений E1ectr0 Console.",
+    analytics:"Статистика зрителей и динамика аудитории твоих эфиров."
   })[page];
 }
 
@@ -496,6 +524,49 @@ function Overview({donations, chat, twitchStatus, donationalertsStatus, onDonati
     </div>
     <div className="notice"><div className="notice-icon"><Radio size={19}/></div><div><strong>Подключения E1ectr0 Console</strong><p>Twitch-чат работает в реальном времени. Донаты поступают из DonationAlerts в реальном времени.</p></div></div>
   </>;
+}
+
+function AnalyticsPage({data, loading, error, hours, setHours, connected}) {
+  const samples = data?.samples || [];
+  const summary = data?.summary || {};
+  const width = 760, height = 220, pad = 24;
+  const max = Math.max(1, ...samples.map(item => item.viewerCount));
+  const points = samples.map((item, index) => {
+    const x = samples.length < 2 ? width / 2 : pad + (index / (samples.length - 1)) * (width - pad * 2);
+    const y = height - pad - (item.viewerCount / max) * (height - pad * 2);
+    return {x, y, item};
+  });
+  const line = points.map(point => `${point.x},${point.y}`).join(" ");
+  const firstTime = samples[0]?.sampledAt ? new Date(samples[0].sampledAt).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}) : "";
+  const lastTime = samples.at(-1)?.sampledAt ? new Date(samples.at(-1).sampledAt).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}) : "";
+  return <div className="analytics-page">
+    <section className="analytics-hero panel">
+      <div><div className="eyebrow"><TrendingUp size={14}/> CREATOR ANALYTICS</div><h2>Аудитория в движении</h2><p>История зрителей записывается автоматически, пока панель подключена к Twitch.</p></div>
+      <div className="analytics-range">{[[1,"24 часа"],[24,"7 дней"],[168,"7 дней · подробно"]].map(([value,label])=><button key={value} className={hours===value?"selected":""} onClick={()=>setHours(value)}>{label}</button>)}</div>
+    </section>
+    {!connected ? <div className="empty-state">Сначала подключи Twitch в разделе «Настройки», чтобы собирать статистику.</div> : <>
+      <div className="analytics-stats">
+        <Stat label="Пик зрителей" value={summary.peakViewers ?? "—"} note="Максимум за выбранный период" icon={Crown} color="purple"/>
+        <Stat label="Среднее зрителей" value={summary.averageViewers ?? "—"} note="Среднее по сохранённым замерам" icon={Users} color="blue"/>
+        <Stat label="Последний замер" value={summary.latestViewers ?? "—"} note="Последнее значение Twitch" icon={Eye} color="green"/>
+        <Stat label="Замеры" value={summary.sampleCount ?? 0} note="Один замер примерно в минуту" icon={Activity} color="pink"/>
+      </div>
+      <section className="panel analytics-chart-panel">
+        <div className="panel-heading"><div><h2>Динамика зрителей</h2><p>{hours===1?"Последний час":hours===24?"Последние 24 часа":"Последние 7 дней"}</p></div><span className="activity-count">{samples.length} точек</span></div>
+        {loading && !data ? <div className="empty-state">Загружаю статистику…</div> : error ? <div className="empty-state">{error}</div> : samples.length ? <>
+          <div className="analytics-chart"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="График количества зрителей">
+            {[0,1,2,3].map(n=><g key={n}><line x1={pad} x2={width-pad} y1={pad+n*(height-pad*2)/3} y2={pad+n*(height-pad*2)/3} stroke="rgba(170,160,205,.16)" strokeDasharray="4 6"/><text x={pad} y={pad+n*(height-pad*2)/3-6} fill="#89839f" fontSize="10">{Math.round(max*(1-n/3))}</text></g>)}
+            {samples.length>1 && <polygon points={`${pad},${height-pad} ${line} ${width-pad},${height-pad}`} fill="rgba(139,92,246,.13)"/>}
+            {samples.length>1 && <polyline points={line} fill="none" stroke="#a78bfa" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>}
+            {points.length===1 && <circle cx={points[0].x} cy={points[0].y} r="5" fill="#a78bfa"/>}
+            {points.length>1 && <circle cx={points.at(-1).x} cy={points.at(-1).y} r="5" fill="#65e5b3" stroke="#101323" strokeWidth="3"/>}
+          </svg></div>
+          <div className="chart-axis"><span>{firstTime}</span><span>{lastTime}</span></div>
+        </> : <div className="empty-state">{loading?"Загружаю статистику…":"Пока нет замеров. Оставь панель открытой во время эфира — график начнёт собираться автоматически."}</div>}
+      </section>
+      <p className="analytics-footnote">Важно: замеры сохраняются, когда сервер получает статус Twitch от открытой панели. Это не официальная статистика Twitch по уникальным зрителям.</p>
+    </>}
+  </div>;
 }
 
 function ActivityWidget({chat, donations, setPage}) {
