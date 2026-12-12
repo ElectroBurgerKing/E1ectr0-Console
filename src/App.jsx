@@ -26,6 +26,7 @@ const nav = [
   ["donations", "Донаты", Heart],
   ["chat", "Чат", MessageCircle],
   ["alerts", "Уведомления", Bell],
+  ["overlays", "Оверлеи", Sparkles],
   ["appearance", "Оформление", Palette],
   ["settings", "Настройки", Settings],
   ["updates", "Что нового", Newspaper]
@@ -33,6 +34,8 @@ const nav = [
 
 export default function App() {
   const [page, setPage] = useState("overview");
+  const [overlayConfig, setOverlayConfig] = useState(() => { try { return { ...{template:"neon", position:"bottom-right", scale:100, duration:6, accent:"#a78bfa", donations:true, chat:true}, ...JSON.parse(localStorage.getItem("e1ectr0_overlay_config") || "{}") }; } catch { return {template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true}; } });
+  const [overlayDemo, setOverlayDemo] = useState("donation");
   const [donations, setDonations] = useState(initialDonations);
   const [chat, setChat] = useState(initialChat);
   const [sound, setSound] = useState(true);
@@ -445,7 +448,7 @@ export default function App() {
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
-          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
+          {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
           {page === "updates" && <UpdatesPage/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
@@ -472,7 +475,7 @@ function pageDescription(page) {
     donations:"Все поступившие донаты и тестовые события.",
     chat:"Сообщения зрителей из подключённого Twitch-чата.",
     alerts:"Настрой уведомления, звук и предпросмотр.",
-    appearance:"Выбери внешний вид своей панели.",
+    overlays:"Собери собственный стиль уведомлений для трансляции.",\n    appearance:"Выбери внешний вид своей панели.",
     settings:"Подключения и параметры проекта.",
     updates:"История новых функций и улучшений E1ectr0 Console.",
     analytics:"Статистика зрителей и динамика аудитории твоих эфиров."
@@ -648,6 +651,46 @@ function Alerts({sound, setSound, onTestSound, chatAlerts, setChatAlerts, chatSo
       <div className="alert-actions"><button className="primary-button" onClick={()=>onTestSound(chatSound)}><Volume2 size={17}/> Проверить звук</button><button className="secondary-button" onClick={onTest}><Bell size={17}/> Тестовый донат</button></div>
     </section>
     <section className="panel preview-panel"><div className="panel-heading"><div><h2>Предпросмотр</h2><p>Так будет выглядеть событие</p></div></div><div className="alert-preview"><div className="preview-crown"><Crown/></div><span className="preview-kicker">НОВАЯ ПОДДЕРЖКА</span><strong>DarkPhoenix</strong><b>задонатил 500 ₽</b><p>Спасибо за классный стрим! 💜</p></div><p className="preview-caption">Это только предпросмотр в панели, не оверлей в эфире.</p></section>
+  </div>;
+}
+
+
+function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) {
+  const update = (key,value) => setConfig(prev => ({...prev,[key]:value}));
+  const sample = demo === "chat"
+    ? {label:"TWITCH CHAT",name:chat[0]?.name || "ConsoleViewer",text:chat[0]?.message || "Всем привет! Отличный стрим 💜",amount:""}
+    : {label:"НОВЫЙ ДОНАТ",name:donations[0]?.name || "DarkPhoenix",text:donations[0]?.message || "Спасибо за классный стрим!",amount:donations[0]?.amount || "500 ₽"};
+  const positionClass = config.position || "bottom-right";
+  const scale = Number(config.scale || 100);
+  return <div className="overlay-studio">
+    <section className="panel overlay-controls">
+      <div className="panel-heading"><div><h2>Настройка оверлея</h2><p>Параметры сохраняются на этом устройстве автоматически</p></div><Sparkles size={20} className="heading-icon"/></div>
+      <label className="overlay-field"><span>Стиль уведомления</span><select value={config.template} onChange={e=>update("template",e.target.value)}><option value="neon">Neon Gaming</option><option value="minimal">Minimal Glass</option><option value="arcade">Arcade Frame</option></select></label>
+      <label className="overlay-field"><span>Расположение</span><select value={config.position} onChange={e=>update("position",e.target.value)}><option value="top-left">Сверху слева</option><option value="top-center">Сверху по центру</option><option value="top-right">Сверху справа</option><option value="bottom-left">Снизу слева</option><option value="bottom-center">Снизу по центру</option><option value="bottom-right">Снизу справа</option></select></label>
+      <label className="overlay-field"><span>Масштаб <b>{scale}%</b></span><input type="range" min="70" max="140" step="5" value={scale} onChange={e=>update("scale",Number(e.target.value))}/></label>
+      <label className="overlay-field"><span>Длительность показа <b>{config.duration} сек.</b></span><input type="range" min="3" max="15" value={config.duration} onChange={e=>update("duration",Number(e.target.value))}/></label>
+      <label className="overlay-field"><span>Акцентный цвет</span><div className="overlay-color-row"><input type="color" value={config.accent} onChange={e=>update("accent",e.target.value)}/><code>{config.accent}</code><button className="text-button" onClick={()=>update("accent","#a78bfa")}>Сбросить</button></div></label>
+      <div className="overlay-switches">
+        <label className="toggle-row"><span><b>Оповещения о донатах</b><small>Показывать поддержку зрителей</small></span><input type="checkbox" checked={config.donations} onChange={e=>update("donations",e.target.checked)}/></label>
+        <label className="toggle-row"><span><b>Оповещения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" checked={config.chat} onChange={e=>update("chat",e.target.checked)}/></label>
+      </div>
+      <div className="overlay-test-actions"><button className="primary-button" onClick={()=>{setDemo("donation");onNotify("Тест доната показан в предпросмотре");}}><Heart size={16}/> Тест доната</button><button className="secondary-button" onClick={()=>{setDemo("chat");onNotify("Тест чата показан в предпросмотре");}}><MessageCircle size={16}/> Тест чата</button></div>
+      <p className="safe-note">Настройки пока локальные для этого браузера. Публичная ссылка и подключение к Twitch Extension появятся на следующем этапе.</p>
+    </section>
+    <section className="panel overlay-preview-panel">
+      <div className="panel-heading"><div><h2>Живой предпросмотр</h2><p>Проверь расположение и читаемость уведомления</p></div><span className="tag online">PREVIEW</span></div>
+      <div className={"overlay-stage "+positionClass}>
+        <div className={"overlay-sample "+config.template} style={{"--overlay-accent":config.accent,"--overlay-scale":scale/100}}>
+          <div className="overlay-sample-kicker"><span className="overlay-live-dot"/>{sample.label}</div>
+          <strong>{sample.name}</strong>
+          {sample.amount && <b>{sample.amount}</b>}
+          <p>{sample.text}</p>
+          <div className="overlay-progress"><span style={{animationDuration:config.duration+"s"}}/></div>
+        </div>
+        <div className="overlay-stage-watermark">E1ECTR0 · LIVE PREVIEW</div>
+      </div>
+      <div className="overlay-preview-foot"><span>Позиция: {({ "top-left":"сверху слева","top-center":"сверху по центру","top-right":"сверху справа","bottom-left":"снизу слева","bottom-center":"снизу по центру","bottom-right":"снизу справа"})[positionClass]}</span><span>{config.duration} сек. · {scale}%</span></div>
+    </section>
   </div>;
 }
 
