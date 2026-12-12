@@ -22,12 +22,7 @@ const initialDonations = [
   { name: "PixelDream", amount: "150 ₽", message: "Удачи в игре 💜", time: "12:08" },
   { name: "FrostNinja", amount: "100 ₽", message: "Продолжай в том же духе!", time: "Вчера" }
 ];
-const initialChat = [
-  { name: "GameMaster_007", color: "#5b8cff", message: "Красиво играешь! 🔥" },
-  { name: "PixelDream", color: "#ff5b91", message: "Легенда 💜" },
-  { name: "FrostNinja", color: "#20c9e8", message: "Спасибо за стрим!" },
-  { name: "NightWolf", color: "#20c9e8", message: "Давай ещё прохождение 🎮" }
-];
+const initialChat = [];
 
 const nav = [
   ["overview", "Обзор", LayoutDashboard],
@@ -104,6 +99,30 @@ export default function App() {
   function connectTwitch() {
     window.location.assign(`${API_URL}/auth/twitch`);
   }
+
+  useEffect(() => {
+    if (!twitchStatus.connected) return;
+    let cancelled = false;
+    const loadMessages = async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/twitch/messages`, { credentials: "include" });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!cancelled && data.ok) {
+          setChat((data.messages || []).map(message => ({
+            name: message.name,
+            color: message.color || "#a78bfa",
+            message: message.message
+          })));
+        }
+      } catch {
+        // Keep the last received messages visible if the network is temporarily unavailable.
+      }
+    };
+    loadMessages();
+    const timer = window.setInterval(loadMessages, 3000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [twitchStatus.connected]);
 
   useEffect(() => {
     if (!settingsReady) return;
@@ -198,7 +217,7 @@ export default function App() {
 function pageDescription(page) {
   return ({
     donations:"Все поступившие донаты и тестовые события.",
-    chat:"Сообщения зрителей в одном удобном окне.",
+    chat:"Сообщения зрителей из подключённого Twitch-чата.",
     alerts:"Настрой уведомления, звук и предпросмотр.",
     appearance:"Выбери внешний вид своей панели.",
     settings:"Подключения и параметры проекта."
@@ -214,7 +233,7 @@ function Overview({donations, chat, onDonation, onChat, sound, setSound, setPage
     <div className="stats-grid">
       <Stat label="Донаты сегодня" value="750 ₽" note="Демо-данные" icon={Heart} color="purple"/>
       <Stat label="Всего донатов" value={donations.length} note="Записей в истории" icon={CircleDollarSign} color="blue"/>
-      <Stat label="Сообщения чата" value={chat.length} note="Демо-сообщения" icon={MessageCircle} color="pink"/>
+      <Stat label="Сообщения чата" value={chat.length} note="Сообщений получено" icon={MessageCircle} color="pink"/>
       <Stat label="Статус" value="Оффлайн" note="Ожидает подключения" icon={Activity} color="green"/>
     </div>
     <div className="quick-actions">
@@ -243,8 +262,8 @@ function Donations({donations, onTest}) {
 }
 
 function Chat({chat, onTest}) {
-  return <section className="panel full-panel"><div className="panel-heading"><div><h2>Сообщения чата</h2><p>Пока отображаются демонстрационные сообщения</p></div><button className="primary-button small" onClick={onTest}>+ Тестовое сообщение</button></div>
-    <div className="chat-feed">{chat.map((m,i)=><div className="chat-bubble" key={i}><strong style={{color:m.color}}>{m.name}</strong><span>{m.message}</span><small>Только что · демо</small></div>)}</div>
+  return <section className="panel full-panel"><div className="panel-heading"><div><h2>Сообщения чата</h2><p>Сообщения из Twitch в реальном времени</p></div><button className="primary-button small" onClick={onTest}>+ Тестовое сообщение</button></div>
+    <div className="chat-feed">{chat.map((m,i)=><div className="chat-bubble" key={i}><strong style={{color:m.color}}>{m.name}</strong><span>{m.message}</span><small>Получено из Twitch</small></div>)}</div>
   </section>;
 }
 
@@ -284,7 +303,7 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch}) {
       </div>
       {!connected && configured && <button className="primary-button" onClick={onConnectTwitch}><Link2 size={17}/> Подключить Twitch</button>}
       {!connected && !configured && <p className="safe-note">Почти готово: осталось зарегистрировать OAuth-приложение Twitch и добавить его Client ID и Client Secret в защищённые настройки сервера. Кнопка подключения появится после этого.</p>}
-      {connected && <p className="safe-note">Аккаунт авторизован. Токены хранятся на сервере в зашифрованном виде. Чат и события канала пока ещё не подключены.</p>}
+      {connected && <p className="safe-note">Аккаунт авторизован. Токены хранятся на сервере в зашифрованном виде. ${twitchStatus.chatConnected ? "Получение сообщений чата подключено." : "Подключаем получение сообщений чата…"}</p>}
       <p className="safe-note">Не отправляй пароли, Client Secret или токены в чат и не добавляй их в GitHub.</p>
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>Профиль проекта</h2><p>Информация о рабочем пространстве</p></div><Settings size={20} className="heading-icon"/></div>
