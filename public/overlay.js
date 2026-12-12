@@ -10,9 +10,11 @@ function show(type,item){
  if(type==="donation"&&!config.donations||type==="chat"&&!config.chat)return;
  els.kicker.textContent=type==="donation"?"НОВЫЙ ДОНАТ":"TWITCH CHAT";
  els.name.textContent=item.name||"Зритель";
+ els.name.classList.toggle("hidden",type==="chat"&&config.showChatName===false);
  els.amount.textContent=type==="donation"?((item.amount??"")+" "+(item.currency||"RUB")).trim():"";
  els.message.textContent=item.message||"";
- els.amount.classList.toggle("hidden",type!=="donation");
+ els.message.classList.toggle("hidden",config.showMessage===false);
+ els.amount.classList.toggle("hidden",type!=="donation"||config.showAmount===false);
  card.className="alert "+(config.template||"neon");
  card.style.setProperty("--accent",config.accent||"#a78bfa");
  card.style.setProperty("--duration",(config.duration||6)+"s");
