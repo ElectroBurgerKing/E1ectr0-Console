@@ -220,3 +220,24 @@ body{background:#070812}
 .forest .activity-tabs button.selected{background:rgba(16,185,129,.2);color:#a5f2ce}
 @media(max-width:1100px){.stats-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.live-control-panel{grid-template-columns:minmax(0,1fr) 92px;padding:17px 15px;gap:10px}.live-viewer-orb{width:86px;height:86px}.live-viewer-orb strong{font-size:20px}.live-viewer-orb span{font-size:6px}.live-control-main h2{font-size:16px}.live-control-main p{font-size:10px}.live-meta{gap:7px;margin-top:10px}.live-meta span{font-size:9px}.live-control-actions{gap:7px}.live-control-actions button{flex:1 1 100%;font-size:10px}.activity-item{gap:8px}.activity-copy small{max-width:180px}.activity-item time{font-size:8px}.activity-tabs button{padding:8px 11px}}
+
+
+/* Twitch audience analytics */
+.analytics-page{display:grid;gap:16px}
+.analytics-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;background:radial-gradient(ellipse at 85% 20%,rgba(124,58,237,.2),transparent 35%),linear-gradient(120deg,rgba(22,20,43,.98),rgba(12,18,32,.98))}
+.analytics-hero h2{margin:12px 0 7px;font-size:23px;letter-spacing:-.8px;color:#f4f0ff}
+.analytics-hero p{margin:0;color:#a6a1bb;font-size:11px;line-height:1.6;max-width:470px}
+.analytics-range{display:flex;gap:5px;padding:4px;border:1px solid rgba(148,130,190,.18);border-radius:11px;background:rgba(5,7,18,.3);flex-wrap:wrap}
+.analytics-range button{border:0;border-radius:8px;padding:9px 11px;background:transparent;color:#9c96b1;font-size:10px;font-weight:700;cursor:pointer}
+.analytics-range button.selected{background:linear-gradient(110deg,rgba(124,58,237,.38),rgba(14,165,233,.2));color:#f0eaff;box-shadow:inset 0 0 0 1px rgba(167,139,250,.24)}
+.analytics-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.analytics-chart-panel{min-width:0}
+.analytics-chart{width:100%;overflow:hidden;margin-top:8px}
+.analytics-chart svg{display:block;width:100%;height:auto;min-height:160px;overflow:visible}
+.analytics-chart text{font-family:Inter,system-ui,sans-serif}
+.chart-axis{display:flex;justify-content:space-between;padding:4px 24px 0;color:#85809b;font-size:9px}
+.analytics-footnote{margin:0 2px;color:#77718e;font-size:10px;line-height:1.6}
+.forest .analytics-hero{background:linear-gradient(120deg,#10251c,#0b1c15);border-color:#24543d}
+.forest .analytics-range button.selected{background:rgba(16,185,129,.2);color:#a5f2ce}
+@media(max-width:850px){.analytics-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-hero{align-items:flex-start;flex-direction:column}}
+@media(max-width:600px){.analytics-range{width:100%}.analytics-range button{flex:1;padding:9px 7px}.analytics-hero h2{font-size:20px}.analytics-stats{gap:9px}.analytics-stats .stat-card{min-height:125px}}
