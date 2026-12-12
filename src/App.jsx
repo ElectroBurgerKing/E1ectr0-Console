@@ -157,7 +157,7 @@ export default function App() {
         if (!response.ok) throw new Error("load_failed");
         const data = await response.json();
         if (!cancelled && data.ok) {
-          setTheme(["minimal", "forest"].includes(data.theme) ? data.theme : "neon");
+          setTheme(["minimal", "forest", "winter", "cyberpunk", "tactical", "battle", "sunset"].includes(data.theme) ? data.theme : "neon");
           setSound(data.sound !== false);
         }
       } catch {
@@ -404,6 +404,7 @@ export default function App() {
 
   return (
     <div className={`app ${theme}`}>
+      {theme === "winter" && <div className="snowfall" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>}
       <aside className={`sidebar ${mobileMenu ? "open" : ""}`}>
         <div className="brand">
           <div className="brand-mark"><Crown size={24}/></div>
@@ -742,13 +743,23 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
 }
 
 function Appearance({theme, setTheme}) {
-  return <section className="panel"><div className="panel-heading"><div><h2>Оформление панели</h2><p>Выбери стиль интерфейса</p></div><Palette size={20} className="heading-icon"/></div>
-    <div className="theme-grid">
-      <button className={`theme-option neon-option ${theme==="neon"?"selected":""}`} onClick={()=>setTheme("neon")}><div className="theme-swatch neon-swatch"><span/></div><strong>Neon Gaming</strong><small>Тёмный фон, фиолетовый и голубой неон</small>{theme==="neon"&&<CheckCircle2 size={17}/>}</button>
-      <button className={`theme-option minimal-option ${theme==="minimal"?"selected":""}`} onClick={()=>setTheme("minimal")}><div className="theme-swatch minimal-swatch"><span/></div><strong>Minimal Dark</strong><small>Спокойный тёмный интерфейс с мягкими акцентами</small>{theme==="minimal"&&<CheckCircle2 size={17}/>}</button>
-      <button className={`theme-option forest-option ${theme==="forest"?"selected":""}`} onClick={()=>setTheme("forest")}><div className="theme-swatch forest-swatch"><span/></div><strong>Emerald Forest</strong><small>Глубокий зелёный фон и изумрудные акценты</small>{theme==="forest"&&<CheckCircle2 size={17}/>}</button>
+  const themes = [
+    ["neon","Neon Gaming","Фиолетовый неон и сияние киберпространства"],
+    ["minimal","Minimal Dark","Чистый интерфейс без лишних эффектов"],
+    ["forest","Emerald Forest","Глубокие зелёные оттенки"],
+    ["winter","Winter Snow","Зимняя атмосфера, мягкое свечение и падающий снег"],
+    ["cyberpunk","Cyberpunk 2077","Неоновые акценты и ночной город"],
+    ["tactical","Tactical FPS","Строгий графит и тактический лайм"],
+    ["battle","Battle Royale","Энергичные синие и фиолетовые оттенки"],
+    ["sunset","Vice Sunset","Тёплый закат, розовый и бирюзовый"]
+  ];
+  return <section className="panel appearance-panel">
+    <div className="panel-heading"><div><h2>Мастерская оформления</h2><p>Выбирай атмосферу для своей консоли</p></div><Palette size={20} className="heading-icon"/></div>
+    <div className="appearance-feature"><div><span className="eyebrow"><Sparkles size={13}/> PERSONALIZE YOUR SPACE</span><h3>Твоя консоль — твой стиль.</h3><p>Темы меняют цвета интерфейса, карточек, кнопок и фоновые эффекты. Выбор сохраняется автоматически.</p></div><div className="appearance-feature-orb">E1</div></div>
+    <div className="theme-grid expanded-theme-grid">
+      {themes.map(([id,name,description])=><button key={id} className={`theme-option theme-${id} ${theme===id?"selected":""}`} onClick={()=>setTheme(id)}><div className="theme-swatch"><span/></div><strong>{name}</strong><small>{description}</small>{theme===id&&<span className="theme-selected"><CheckCircle2 size={15}/> Выбрана</span>}</button>)}
     </div>
-    <div className="notice"><Sparkles size={18}/><p>Выбор темы меняет оформление панели. Настройку отдельных оверлеев добавим позже.</p></div>
+    <div className="notice"><Sparkles size={18}/><p>Зимняя тема включает анимированный снег. Другие игровые стили меняют цветовую атмосферу панели без тяжёлых изображений, чтобы сайт быстро работал на телефоне.</p></div>
   </section>;
 }
 
@@ -793,6 +804,7 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, don
 
 function UpdatesPage() {
   const updates = [
+    { version: "0.4.0", date: "13 декабря 2026", title: "Большое обновление оформления", items: ["Добавлена мастерская оформления с восемью темами.", "Добавлена зимняя тема Winter Snow с анимированными снежинками.", "Добавлены стили Cyberpunk, Tactical FPS, Battle Royale и Vice Sunset.", "Выбранная тема сохраняется в настройках аккаунта на устройстве.", "Обновлены карточки выбора тем и описание возможностей."] },
     { version: "0.3.0", date: "12 декабря 2026", title: "Звуковая студия", items: ["Добавлены пять встроенных звуков уведомлений.", "Можно отдельно выбрать звук для чата и донатов.", "Добавлена загрузка пользовательского аудиофайла с устройства.", "Добавлена настройка громкости и предпрослушивание сигналов.", "Настройки звуков сохраняются на этом устройстве."] },
     { version: "0.2.0", date: "12 декабря 2026", title: "Уведомления Twitch и оформление", items: ["Добавлены анимированные уведомления о сообщениях чата.", "Добавлена страница «Что нового».", "Добавлена зелёная тема Emerald Forest.", "Демонстрационные донаты убраны из истории по умолчанию."] },
     { version: "0.1.0", date: "11 декабря 2026", title: "Первое подключение Twitch", items: ["Добавлена авторизация Twitch через OAuth.", "Подключён приём сообщений через EventSub.", "Настройки темы и звука сохраняются в базе данных."] }
