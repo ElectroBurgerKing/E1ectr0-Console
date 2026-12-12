@@ -955,6 +955,21 @@ async function ensureOverlayConfigTable() {
   return overlayConfigTablePromise;
 }
 
+let appearanceProfilesTablePromise = null;
+async function ensureAppearanceProfilesTable() {
+  if (!pool) throw new Error("Database unavailable");
+  if (!appearanceProfilesTablePromise) {
+    appearanceProfilesTablePromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS streamer_appearance_profiles (
+        streamer_id TEXT PRIMARY KEY,
+        profiles JSONB NOT NULL DEFAULT '[]'::jsonb,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `).catch(error => { appearanceProfilesTablePromise = null; throw error; });
+  }
+  return appearanceProfilesTablePromise;
+}
+
 async function readJsonBody(req, maxBytes = 8192) {
   let raw = "";
   for await (const chunk of req) {
@@ -1077,7 +1092,61 @@ const server = http.createServer(async (req, res) => {
     if (!configured) return sendJson(res, 200, { ok: true, configured: false, connected: false });
     try {
       const result = await pool.query(
-        "SELECT donation_user_id, username FROM donationalerts_credentials WHERE streamer_id = $1",
+        "SELECT donation_user_id, username FROM donationaler  if (pathname === "/api/appearance/profiles" && (req.method === "GET" || req.method === "PUT")) {
+    if (!pool) return sendJson(res, 503, { ok: false, error: "Database unavailable" });
+    try {
+      if (req.method === "GET") {
+        const deviceId = url.searchParams.get("deviceId");
+        if (!validDeviceId(deviceId)) return sendJson(res, 400, { ok: false, error: "Invalid device ID" });
+        const streamerId = await getOrCreateStreamer(deviceId);
+        await ensureAppearanceProfilesTable();
+        const result = await pool.query(
+          "SELECT profiles FROM streamer_appearance_profiles WHERE streamer_id = $1",
+          [streamerId]
+        );
+        return sendJson(res, 200, { ok: true, profiles: result.rows[0]?.profiles || [] });
+      }
+      const body = await readJsonBody(req, 6000000);
+      if (!validDeviceId(body.deviceId) || !Array.isArray(body.profiles) || body.profiles.length > 8) {
+        return sendJson(res, 400, { ok: false, error: "Invalid profiles payload" });
+      }
+      const validThemes = ["neon", "minimal", "forest", "winter", "cyberpunk", "tactical", "battle", "sunset"];
+      const profiles = [];
+      for (const profile of body.profiles) {
+        if (!profile || typeof profile !== "object" ||
+            typeof profile.id !== "string" || profile.id.length > 64 ||
+            typeof profile.name !== "string" || !profile.name.trim() || profile.name.length > 24 ||
+            !validThemes.includes(profile.theme) ||
+            typeof profile.accent !== "string" || !/^#[0-9a-f]{6}$/i.test(profile.accent) ||
+            typeof profile.motion !== "boolean") {
+          return sendJson(res, 400, { ok: false, error: "Invalid appearance profile" });
+        }
+        const wallpaper = typeof profile.wallpaper === "string" ? profile.wallpaper : "";
+        if (wallpaper && (wallpaper.length > 900000 || !/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(wallpaper))) {
+          return sendJson(res, 400, { ok: false, error: "Invalid profile wallpaper" });
+        }
+        profiles.push({
+          id: profile.id, name: profile.name.trim(), theme: profile.theme,
+          accent: profile.accent, motion: profile.motion, wallpaper
+        });
+      }
+      const streamerId = await getOrCreateStreamer(body.deviceId);
+      await ensureAppearanceProfilesTable();
+      await pool.query(
+        `INSERT INTO streamer_appearance_profiles (streamer_id, profiles)
+         VALUES ($1, $2::jsonb)
+         ON CONFLICT (streamer_id)
+         DO UPDATE SET profiles = EXCLUDED.profiles, updated_at = NOW()`,
+        [streamerId, JSON.stringify(profiles)]
+      );
+      return sendJson(res, 200, { ok: true, saved: true, count: profiles.length });
+    } catch (error) {
+      console.error("Appearance profiles error:", String(error?.message || error));
+      return sendJson(res, 500, { ok: false, error: "Appearance profiles operation failed" });
+    }
+  }
+
+ts_credentials WHERE streamer_id = $1",
         [String(session.sub)]
       );
       const row = result.rows[0];
