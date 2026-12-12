@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Activity, Bell, MessageCircle, Heart, Palette, Settings, LayoutDashboard,
   Gamepad2, Radio, CircleDollarSign, Send, Volume2, VolumeX, Link2,
@@ -38,6 +38,8 @@ export default function App() {
   const [donations, setDonations] = useState(initialDonations);
   const [chat, setChat] = useState(initialChat);
   const [sound, setSound] = useState(true);
+  const [chatAlerts, setChatAlerts] = useState(true);
+  const lastChatMessageId = useRef(null);
   const [toast, setToast] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [theme, setTheme] = useState("neon");
@@ -113,10 +115,18 @@ export default function App() {
         if (!response.ok) return;
         const data = await response.json();
         if (!cancelled && data.ok) {
-          setChat((data.messages || []).map(message => ({
+          const incoming = data.messages || [];
+          const newest = incoming[0];
+          if (newest?.id && lastChatMessageId.current && newest.id !== lastChatMessageId.current && chatAlerts) {
+            notify("Новое сообщение от " + newest.name + ": " + newest.message);
+          }
+          if (newest?.id) lastChatMessageId.current = newest.id;
+          setChat(incoming.map(message => ({
+            id: message.id,
             name: message.name,
             color: message.color || "#a78bfa",
-            message: message.message
+            message: message.message,
+            time: message.time
           })));
         }
       } catch {
@@ -126,7 +136,7 @@ export default function App() {
     loadMessages();
     const timer = window.setInterval(loadMessages, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [twitchStatus.connected]);
+  }, [twitchStatus.connected, chatAlerts]);
 
   useEffect(() => {
     if (!settingsReady) return;
@@ -207,7 +217,7 @@ export default function App() {
           {page === "overview" && <Overview donations={donations} chat={chat} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/>}
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
-          {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTest={addTestDonation}/>}
+          {page === "alerts" && <Alerts sound={sound} setSound={setSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} onTest={addTestDonation}/>}
           {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch}/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
@@ -271,12 +281,12 @@ function Chat({chat, onTest}) {
   </section>;
 }
 
-function Alerts({sound, setSound, onTest}) {
+function Alerts({sound, setSound, chatAlerts, setChatAlerts, onTest}) {
   return <div className="two-columns">
     <section className="panel"><div className="panel-heading"><div><h2>Настройки уведомлений</h2><p>Управление событиями</p></div><Bell size={20} className="heading-icon"/></div>
       <label className="toggle-row"><span><b>Звук уведомлений</b><small>Воспроизводить звук при новом событии</small></span><input type="checkbox" checked={sound} onChange={e=>setSound(e.target.checked)}/></label>
       <label className="toggle-row"><span><b>Уведомления о донатах</b><small>Показывать новые поступления</small></span><input type="checkbox" defaultChecked/></label>
-      <label className="toggle-row"><span><b>Сообщения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" defaultChecked/></label>
+      <label className="toggle-row"><span><b>Сообщения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" checked={chatAlerts} onChange={e=>setChatAlerts(e.target.checked)}/></label>
       <button className="primary-button" onClick={onTest}><Bell size={17}/> Проверить уведомление</button>
     </section>
     <section className="panel preview-panel"><div className="panel-heading"><div><h2>Предпросмотр</h2><p>Так будет выглядеть событие</p></div></div><div className="alert-preview"><div className="preview-crown"><Crown/></div><span className="preview-kicker">НОВАЯ ПОДДЕРЖКА</span><strong>DarkPhoenix</strong><b>задонатил 500 ₽</b><p>Спасибо за классный стрим! 💜</p></div><p className="preview-caption">Это только предпросмотр в панели, не оверлей в эфире.</p></section>
