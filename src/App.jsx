@@ -255,16 +255,20 @@ export default function App() {
   useEffect(() => {
     if (!donationalertsStatus.connected) return;
     let cancelled = false;
-    const mapDonation = item => ({
-      id: item.id,
-      name: item.name || "Анонимный зритель",
-      message: item.message || "",
-      amount: `${item.amount} ${item.currency === "RUB" ? "₽" : item.currency}`,
-      time: (() => {
-        const parsed = new Date(String(item.time || "").replace(" ", "T"));
-        return Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-      })()
-    });
+    const mapDonation = item => {
+      const parsed = new Date(String(item.time || "").replace(" ", "T"));
+      const dateKey = Number.isNaN(parsed.getTime()) ? "" : [parsed.getFullYear(), String(parsed.getMonth() + 1).padStart(2, "0"), String(parsed.getDate()).padStart(2, "0")].join("-");
+      return {
+        id: item.id,
+        name: item.name || "Анонимный зритель",
+        message: item.message || "",
+        amount: `${item.amount} ${item.currency === "RUB" ? "₽" : item.currency}`,
+        numericAmount: Number(item.amount || 0),
+        currency: item.currency || "RUB",
+        dateKey,
+        time: Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+      };
+    };
     const loadDonations = async () => {
       try {
         const response = await fetch(`${API_URL}/api/twitch/donationalerts/events`, { credentials: "include" });
@@ -342,7 +346,8 @@ export default function App() {
   }, [theme, sound, settingsReady]);
 
   function addTestDonation() {
-    const item = { name: "E1ectr0_Fan", amount: "250 ₽", message: "Тестовое уведомление 💜", time: new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"}) };
+    const now = new Date();
+    const item = { name: "E1ectr0_Fan", amount: "250 ₽", numericAmount: 250, currency: "RUB", dateKey: [now.getFullYear(), String(now.getMonth()+1).padStart(2,"0"), String(now.getDate()).padStart(2,"0")].join("-"), message: "Тестовое уведомление 💜", time: now.toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"}) };
     setDonations(prev => [item, ...prev]);
     notify("Добавлен тестовый донат");
     // A test donation is triggered by a click, so unlock audio in the user gesture.
@@ -407,7 +412,7 @@ export default function App() {
             <div className="stream-state"><span className="state-dot"/> Трансляция не запущена</div>
           </div>
 
-          {page === "overview" && <Overview donations={donations} chat={chat} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/>}
+          {page === "overview" && <Overview donations={donations} chat={chat} twitchStatus={twitchStatus} donationalertsStatus={donationalertsStatus} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/ >}
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
@@ -448,13 +453,28 @@ function Stat({label, value, note, icon:Icon, color}) {
   return <div className="stat-card"><div className={`stat-icon ${color}`}><Icon size={19}/></div><div className="stat-label">{label}</div><div className="stat-value">{value}</div><div className="stat-note">{note}</div></div>;
 }
 
-function Overview({donations, chat, onDonation, onChat, sound, setSound, setPage}) {
+function Overview({donations, chat, twitchStatus, donationalertsStatus, onDonation, onChat, sound, setSound, setPage}) {
+  const now = new Date();
+  const todayKey = [now.getFullYear(), String(now.getMonth()+1).padStart(2,"0"), String(now.getDate()).padStart(2,"0")].join("-");
+  const todayDonations = donations.filter(item => item.dateKey === todayKey);
+  const todayRub = todayDonations.filter(item => item.currency === "RUB" || !item.currency).reduce((sum,item) => sum + Number(item.numericAmount || 0), 0);
+  const integrationsOnline = Number(Boolean(twitchStatus?.connected)) + Number(Boolean(donationalertsStatus?.connected));
   return <>
+    <section className="hero-panel">
+      <div className="hero-copy">
+        <div className="hero-kicker"><span className="hero-live-dot"/> YOUR STREAM. YOUR CONTROL.</div>
+        <h2>Твой эфир.<br/><em>Твои правила.</em></h2>
+        <p>Всё, что происходит на стриме, собрано в одной стильной консоли.</p>
+        <div className="hero-actions"><button className="primary-button" onClick={() => setPage("settings")}><Link2 size={16}/> Управление подключениями</button><button className="hero-quiet" onClick={() => setPage("alerts")}><Volume2 size={16}/> Настроить звук</button></div>
+      </div>
+      <div className="hero-orbit"><div className="orbit-ring orbit-ring-one"/><div className="orbit-ring orbit-ring-two"/><div className="orbit-core"><Crown size={34}/><span>E1</span></div><div className="orbit-chip chip-top"><Radio size={13}/> CONSOLE</div><div className="orbit-chip chip-bottom"><Sparkles size={13}/> CREATOR HUB</div></div>
+      <div className="hero-footer"><span><i className={integrationsOnline ? "hero-dot online" : "hero-dot"}/>{integrationsOnline}/2 сервиса подключено</span><span>E1ECTR0 CONSOLE <b>·</b> CONTROL CENTER</span></div>
+    </section>
     <div className="stats-grid">
-      <Stat label="Донаты сегодня" value="—" note="События DonationAlerts" icon={Heart} color="purple"/>
-      <Stat label="Всего донатов" value={donations.length} note="Записей в истории" icon={CircleDollarSign} color="blue"/>
-      <Stat label="Сообщения чата" value={chat.length} note="Сообщений получено" icon={MessageCircle} color="pink"/>
-      <Stat label="Статус" value="Оффлайн" note="Ожидает подключения" icon={Activity} color="green"/>
+      <Stat label="Донаты сегодня" value={todayDonations.length} note={`Сумма: ${todayRub.toLocaleString("ru-RU")} ₽ · за сегодня`} icon={Heart} color="purple"/>
+      <Stat label="Всего донатов" value={donations.length} note="Сохранено в истории" icon={CircleDollarSign} color="blue"/>
+      <Stat label="Сообщения чата" value={chat.length} note="Получено в этой сессии" icon={MessageCircle} color="pink"/>
+      <Stat label="Подключения" value={`${integrationsOnline}/2`} note={integrationsOnline === 2 ? "Все сервисы на связи" : "Проверь раздел подключений"} icon={Activity} color="green"/>
     </div>
     <div className="quick-actions">
       <button className="primary-button" onClick={onDonation}><CircleDollarSign size={17}/> Тестовый донат</button>
