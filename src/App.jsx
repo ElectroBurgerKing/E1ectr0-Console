@@ -255,46 +255,64 @@ export default function App() {
   useEffect(() => {
     if (!donationalertsStatus.connected) return;
     let cancelled = false;
+    const mapDonation = item => ({
+      id: item.id,
+      name: item.name || "Анонимный зритель",
+      message: item.message || "",
+      amount: `${item.amount} ${item.currency === "RUB" ? "₽" : item.currency}`,
+      time: (() => {
+        const parsed = new Date(String(item.time || "").replace(" ", "T"));
+        return Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+      })()
+    });
     const loadDonations = async () => {
       try {
         const response = await fetch(`${API_URL}/api/twitch/donationalerts/events`, { credentials: "include" });
-        if (!response.ok) return;
+        if (!response.ok) {
+          if (!cancelled) setDonationalertsEventsStatus(previous => ({ ...previous, connected: false, error: `Сервер вернул HTTP ${response.status}` }));
+          return;
+        }
         const data = await response.json();
-        if (cancelled || !data.ok) return;
+        if (cancelled) return;
+        if (!data.ok) {
+          setDonationalertsEventsStatus(previous => ({ ...previous, connected: false, error: data.error || "Не удалось получить события донатов" }));
+          return;
+        }
         setDonationalertsEventsStatus({ connected: Boolean(data.connected), phase: data.phase || "unknown", error: data.error || null });
-        const incoming = data.events || [];
+        const incoming = Array.isArray(data.events) ? data.events : [];
         if (lastDonationId.current === null) {
           lastDonationId.current = incoming[0]?.id || "";
+          if (incoming.length) {
+            const allMapped = incoming.map(mapDonation);
+            setDonations(previous => [...allMapped, ...previous.filter(item => !allMapped.some(next => String(next.id) === String(item.id)))].slice(0, 50));
+            const recent = incoming.filter(item => {
+              const time = new Date(String(item.time || "").replace(" ", "T")).getTime();
+              return Number.isFinite(time) && Date.now() - time >= 0 && Date.now() - time < 15 * 60 * 1000;
+            });
+            if (recent.length) {
+              const newest = recent[0];
+              setDonationNotification({ name: newest.name || "Анонимный зритель", amount: `${newest.amount} ${newest.currency === "RUB" ? "₽" : newest.currency}`, message: newest.message || "" });
+              window.setTimeout(() => setDonationNotification(null), 6500);
+              if (sound) playAlertSound(donationSound);
+            }
+          }
         } else if (incoming.length) {
           const previousIndex = incoming.findIndex(item => String(item.id) === String(lastDonationId.current));
           const fresh = lastDonationId.current === ""
             ? incoming
             : previousIndex > 0 ? incoming.slice(0, previousIndex) : [];
           if (fresh.length) {
-            const mapped = fresh.map(item => ({
-              id: item.id,
-              name: item.name || "Анонимный зритель",
-              message: item.message || "",
-              amount: `${item.amount} ${item.currency === "RUB" ? "₽" : item.currency}`,
-              time: (() => {
-                const parsed = new Date(String(item.time || "").replace(" ", "T"));
-                return Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-              })()
-            }));
+            const mapped = fresh.map(mapDonation);
             setDonations(previous => [...mapped, ...previous.filter(item => !mapped.some(next => String(next.id) === String(item.id)))].slice(0, 50));
             const newest = fresh[0];
-            setDonationNotification({
-              name: newest.name || "Анонимный зритель",
-              amount: `${newest.amount} ${newest.currency === "RUB" ? "₽" : newest.currency}`,
-              message: newest.message || ""
-            });
+            setDonationNotification({ name: newest.name || "Анонимный зритель", amount: `${newest.amount} ${newest.currency === "RUB" ? "₽" : newest.currency}`, message: newest.message || "" });
             window.setTimeout(() => setDonationNotification(null), 6500);
             if (sound) playAlertSound(donationSound);
           }
           lastDonationId.current = incoming[0]?.id || lastDonationId.current;
         }
       } catch {
-        // Keep the last received donations visible during temporary network errors.
+        if (!cancelled) setDonationalertsEventsStatus(previous => ({ ...previous, connected: false, error: "Не удалось связаться с сервером событий DonationAlerts" }));
       }
     };
     loadDonations();
