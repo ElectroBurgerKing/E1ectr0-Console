@@ -1186,7 +1186,10 @@ const server = http.createServer(async (req, res) => {
           !Number.isFinite(Number(config.scale)) || Number(config.scale)<70 || Number(config.scale)>140 ||
           !Number.isFinite(Number(config.duration)) || Number(config.duration)<3 || Number(config.duration)>15 ||
           typeof config.accent !== "string" || !/^#[0-9a-fA-F]{6}$/.test(config.accent) ||
-          typeof config.donations !== "boolean" || typeof config.chat !== "boolean" ||\n          (config.showAmount !== undefined && typeof config.showAmount !== "boolean") ||\n          (config.showMessage !== undefined && typeof config.showMessage !== "boolean") ||\n          (config.showChatName !== undefined && typeof config.showChatName !== "boolean")) {
+          typeof config.donations !== "boolean" || typeof config.chat !== "boolean" ||
+          (config.showAmount !== undefined && typeof config.showAmount !== "boolean") ||
+          (config.showMessage !== undefined && typeof config.showMessage !== "boolean") ||
+          (config.showChatName !== undefined && typeof config.showChatName !== "boolean")) {
         return sendJson(res, 400, {ok:false,error:"Invalid overlay configuration"});
       }
       const result = await pool.query(
