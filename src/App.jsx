@@ -43,6 +43,8 @@ export default function App() {
     try { return JSON.parse(localStorage.getItem("e1ectr0_custom_sound") || "null"); } catch { return null; }
   });
   const lastChatMessageId = useRef(null);
+  const lastDonationId = useRef(null);
+  const [donationNotification, setDonationNotification] = useState(null);
   const audioContextRef = useRef(null);
   const [chatNotification, setChatNotification] = useState(null);
   const [toast, setToast] = useState("");
@@ -250,6 +252,55 @@ export default function App() {
   }, [twitchStatus.connected, chatAlerts, sound]);
 
   useEffect(() => {
+    if (!donationalertsStatus.connected) return;
+    let cancelled = false;
+    const loadDonations = async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/twitch/donationalerts/events`, { credentials: "include" });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (cancelled || !data.ok) return;
+        const incoming = data.events || [];
+        if (lastDonationId.current === null) {
+          lastDonationId.current = incoming[0]?.id || "";
+        } else if (incoming.length) {
+          const previousIndex = incoming.findIndex(item => String(item.id) === String(lastDonationId.current));
+          const fresh = lastDonationId.current === ""
+            ? incoming
+            : previousIndex > 0 ? incoming.slice(0, previousIndex) : [];
+          if (fresh.length) {
+            const mapped = fresh.map(item => ({
+              id: item.id,
+              name: item.name || "Анонимный зритель",
+              message: item.message || "",
+              amount: `${item.amount} ${item.currency === "RUB" ? "₽" : item.currency}`,
+              time: (() => {
+                const parsed = new Date(String(item.time || "").replace(" ", "T"));
+                return Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+              })()
+            }));
+            setDonations(previous => [...mapped, ...previous.filter(item => !mapped.some(next => String(next.id) === String(item.id)))].slice(0, 50));
+            const newest = fresh[0];
+            setDonationNotification({
+              name: newest.name || "Анонимный зритель",
+              amount: `${newest.amount} ${newest.currency === "RUB" ? "₽" : newest.currency}`,
+              message: newest.message || ""
+            });
+            window.setTimeout(() => setDonationNotification(null), 6500);
+            if (sound) playAlertSound(donationSound);
+          }
+          lastDonationId.current = incoming[0]?.id || lastDonationId.current;
+        }
+      } catch {
+        // Keep the last received donations visible during temporary network errors.
+      }
+    };
+    loadDonations();
+    const timer = window.setInterval(loadDonations, 3000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [donationalertsStatus.connected, sound, donationSound]);
+
+  useEffect(() => {
     if (!settingsReady) return;
     const controller = new AbortController();
     async function saveSettings() {
@@ -352,6 +403,12 @@ export default function App() {
         <strong>{chatNotification.name}</strong>
         <p>{chatNotification.message}</p>
       </div>}
+      {donationNotification && <div className="game-alert donation-game-alert" role="status">
+        <div className="game-alert-top"><span className="game-alert-dot"/> НОВЫЙ ДОНАТ <span className="game-alert-tag">DONATIONALERTS</span></div>
+        <strong>{donationNotification.name}</strong>
+        <b>{donationNotification.amount}</b>
+        {donationNotification.message && <p>{donationNotification.message}</p>}
+      </div>}
     </div>
   );
 }
@@ -374,7 +431,7 @@ function Stat({label, value, note, icon:Icon, color}) {
 function Overview({donations, chat, onDonation, onChat, sound, setSound, setPage}) {
   return <>
     <div className="stats-grid">
-      <Stat label="Донаты сегодня" value="—" note="DonationAlerts ещё не подключён" icon={Heart} color="purple"/>
+      <Stat label="Донаты сегодня" value="—" note="События DonationAlerts" icon={Heart} color="purple"/>
       <Stat label="Всего донатов" value={donations.length} note="Записей в истории" icon={CircleDollarSign} color="blue"/>
       <Stat label="Сообщения чата" value={chat.length} note="Сообщений получено" icon={MessageCircle} color="pink"/>
       <Stat label="Статус" value="Оффлайн" note="Ожидает подключения" icon={Activity} color="green"/>
@@ -394,13 +451,13 @@ function Overview({donations, chat, onDonation, onChat, sound, setSound, setPage
         <div className="chat-list">{chat.slice(0,4).map((m,i)=><div className="chat-row" key={i}><strong style={{color:m.color}}>{m.name}</strong><span>{m.message}</span></div>)}</div>
       </section>
     </div>
-    <div className="notice"><div className="notice-icon"><Radio size={19}/></div><div><strong>Подключения E1ectr0 Console</strong><p>Twitch-чат работает в реальном времени. Донаты появятся после подключения DonationAlerts.</p></div></div>
+    <div className="notice"><div className="notice-icon"><Radio size={19}/></div><div><strong>Подключения E1ectr0 Console</strong><p>Twitch-чат работает в реальном времени. Донаты поступают из DonationAlerts в реальном времени.</p></div></div>
   </>;
 }
 
 function Donations({donations, onTest}) {
-  return <section className="panel full-panel"><div className="panel-heading"><div><h2>История донатов</h2><p>Реальные поступления появятся после подключения DonationAlerts</p></div><button className="primary-button small" onClick={onTest}>+ Тестовый донат</button></div>
-    {donations.length ? donations.map((d,i)=><div className="event-row large" key={i}><div className="event-avatar"><Heart size={16}/></div><div className="event-info"><strong>{d.name}</strong><span>{d.message}</span></div><div className="event-meta"><b>{d.amount}</b><small>{d.time}</small></div></div>) : <div className="empty-state">Пока нет донатов. После подключения DonationAlerts здесь появятся реальные события.</div>}
+  return <section className="panel full-panel"><div className="panel-heading"><div><h2>История донатов</h2><p>Поступления из подключённого DonationAlerts</p></div><button className="primary-button small" onClick={onTest}>+ Тестовый донат</button></div>
+    {donations.length ? donations.map((d,i)=><div className="event-row large" key={i}><div className="event-avatar"><Heart size={16}/></div><div className="event-info"><strong>{d.name}</strong><span>{d.message}</span></div><div className="event-meta"><b>{d.amount}</b><small>{d.time}</small></div></div>) : <div className="empty-state">Пока нет донатов. Новые события появятся здесь автоматически.</div>}
   </section>;
 }
 
