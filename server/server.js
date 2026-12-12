@@ -1106,7 +1106,7 @@ const server = http.createServer(async (req, res) => {
         );
         return sendJson(res, 200, { ok: true, profiles: result.rows[0]?.profiles || [] });
       }
-      const body = await readJsonBody(req, 6000000);
+      const body = await readJsonBody(req, 8000000);
       if (!validDeviceId(body.deviceId) || !Array.isArray(body.profiles) || body.profiles.length > 8) {
         return sendJson(res, 400, { ok: false, error: "Invalid profiles payload" });
       }
@@ -1114,7 +1114,7 @@ const server = http.createServer(async (req, res) => {
       const profiles = [];
       for (const profile of body.profiles) {
         if (!profile || typeof profile !== "object" ||
-            typeof profile.id !== "string" || profile.id.length > 64 ||
+            !(typeof profile.id === "string" || (typeof profile.id === "number" && Number.isFinite(profile.id))) || String(profile.id).length > 64 ||
             typeof profile.name !== "string" || !profile.name.trim() || profile.name.length > 24 ||
             !validThemes.includes(profile.theme) ||
             typeof profile.accent !== "string" || !/^#[0-9a-f]{6}$/i.test(profile.accent) ||
@@ -1126,7 +1126,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { ok: false, error: "Invalid profile wallpaper" });
         }
         profiles.push({
-          id: profile.id, name: profile.name.trim(), theme: profile.theme,
+          id: String(profile.id), name: profile.name.trim(), theme: profile.theme,
           accent: profile.accent, motion: profile.motion, wallpaper
         });
       }
