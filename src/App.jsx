@@ -55,6 +55,7 @@ export default function App() {
   const [twitchLoading, setTwitchLoading] = useState(true);
   const [donationalertsStatus, setDonationalertsStatus] = useState({ connected: false, configured: false, user: null });
   const [donationalertsLoading, setDonationalertsLoading] = useState(true);
+  const [donationalertsEventsStatus, setDonationalertsEventsStatus] = useState({ connected: false, phase: "not_started", error: null });
 
   function notify(message) {
     setToast(message);
@@ -260,6 +261,7 @@ export default function App() {
         if (!response.ok) return;
         const data = await response.json();
         if (cancelled || !data.ok) return;
+        setDonationalertsEventsStatus({ connected: Boolean(data.connected), phase: data.phase || "unknown", error: data.error || null });
         const incoming = data.events || [];
         if (lastDonationId.current === null) {
           lastDonationId.current = incoming[0]?.id || "";
@@ -392,7 +394,7 @@ export default function App() {
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
           {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
-          {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} onConnectDonationAlerts={connectDonationAlerts}/>}
+          {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
           {page === "updates" && <UpdatesPage/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
         </div>
@@ -501,7 +503,7 @@ function Appearance({theme, setTheme}) {
   </section>;
 }
 
-function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, donationalertsStatus, donationalertsLoading, onConnectDonationAlerts}) {
+function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, donationalertsStatus, donationalertsLoading, donationalertsEventsStatus, onConnectDonationAlerts}) {
   const connected = Boolean(twitchStatus?.connected);
   const configured = Boolean(twitchStatus?.configured);
   const twitchUser = twitchStatus?.user;
@@ -512,6 +514,7 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, don
       {!donationalertsStatus?.connected && !donationalertsStatus?.configured && <p className="safe-note">Если после нажатия появится сообщение о настройке, проверим переменные сервера. Client Secret не отправляй в чат и не добавляй в GitHub.</p>}
       {!donationalertsStatus?.connected && !connected && <p className="safe-note">Для авторизации сначала потребуется активное подключение Twitch.</p>}
       {donationalertsStatus?.connected && <p className="safe-note">Аккаунт DonationAlerts авторизован. Данные доступа хранятся на сервере в зашифрованном виде.</p>}
+      {donationalertsStatus?.connected && <p className="safe-note">Приём событий: {donationalertsEventsStatus?.connected ? "работает в реальном времени." : donationalertsEventsStatus?.error ? "ошибка — " + donationalertsEventsStatus.error : "подключаемся к каналу донатов…"}</p>}
       <div className="integration">
         <div className="integration-logo twitch">T</div>
         <div><b>Twitch</b><small>{twitchLoading ? "Проверяем подключение…" : connected ? `Подключён: ${twitchUser?.displayName || twitchUser?.login}` : "Авторизация аккаунта и профиль канала"}</small></div>
