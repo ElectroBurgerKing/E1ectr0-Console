@@ -310,3 +310,30 @@ body{background:#070812}
 .sidebar{overflow-y:auto;overscroll-behavior:contain}
 .sidebar nav{flex:1 1 auto;min-height:0;overflow-y:auto;padding-bottom:14px;scrollbar-width:thin}
 @media(max-width:650px){.sidebar{height:100dvh;padding-top:18px;padding-bottom:14px}.sidebar nav{gap:5px}.nav-item{min-height:44px}.sidebar-bottom{margin-top:8px;flex-shrink:0}}
+
+/* E1ECTR0 command center — clearer service health and fast controls */
+.connection-hub{margin:0 0 18px;padding:20px;border:1px solid rgba(148,130,190,.18);border-radius:18px;background:radial-gradient(ellipse at 92% 0,rgba(124,58,237,.12),transparent 34%),linear-gradient(135deg,rgba(17,17,34,.96),rgba(10,14,27,.96))}
+.connection-hub-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:15px}
+.connection-hub-heading h2{margin:7px 0 4px;color:#f2efff;font-size:17px;letter-spacing:-.4px}
+.connection-hub-heading p{margin:0;color:#9690aa;font-size:10px}
+.connection-hub-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.connection-tile{min-width:0;display:flex;align-items:center;gap:11px;padding:14px;border:1px solid rgba(148,130,190,.16);border-radius:13px;background:rgba(7,9,21,.44);color:inherit;text-align:left;cursor:pointer;transition:border-color .18s,background .18s,transform .18s}
+.connection-tile:hover{transform:translateY(-1px);border-color:rgba(167,139,250,.4);background:rgba(27,22,48,.65)}
+.connection-tile.is-connected{border-color:rgba(52,211,153,.22)}
+.connection-tile-icon{width:37px;height:37px;flex:0 0 37px;display:grid;place-items:center;border-radius:11px}
+.connection-tile-icon.twitch{background:rgba(139,92,246,.16);color:#c4a8ff}
+.connection-tile-icon.donations{background:rgba(236,72,153,.13);color:#f5a1cb}
+.connection-tile-copy{display:grid;gap:4px;min-width:0;flex:1}
+.connection-tile-copy strong{color:#f1edff;font-size:11px}
+.connection-tile-copy small{color:#89839e;font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.connection-tile-state{display:flex;align-items:center;gap:6px;color:#aaa3bc;font-size:9px;white-space:nowrap}
+.connection-tile-state i{width:6px;height:6px;border-radius:50%;background:#817b91}
+.connection-tile.is-connected .connection-tile-state{color:#82e7b6}
+.connection-tile.is-connected .connection-tile-state i{background:#43d99b;box-shadow:0 0 9px #43d99b}
+.connection-tile-arrow{flex:0 0 auto;color:#77718c}
+.control-shortcuts{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid rgba(148,130,190,.13)}
+.control-shortcuts button{display:inline-flex;align-items:center;gap:7px;padding:9px 11px;border:1px solid rgba(148,130,190,.14);border-radius:9px;background:rgba(139,92,246,.07);color:#c7bddf;font-size:9px;font-weight:700;cursor:pointer}
+.control-shortcuts button:hover{border-color:rgba(167,139,250,.38);background:rgba(139,92,246,.14);color:#f1eaff}
+.forest .connection-hub{background:linear-gradient(135deg,#10251c,#0b1c15);border-color:#24543d}
+.forest .connection-tile.is-connected{border-color:rgba(52,211,153,.28)}
+@media(max-width:650px){.connection-hub{padding:15px}.connection-hub-heading h2{font-size:15px}.connection-hub-grid{grid-template-columns:1fr;gap:8px}.connection-tile{padding:12px;gap:9px}.connection-tile-state{font-size:8px}.control-shortcuts{display:grid;grid-template-columns:1fr}.control-shortcuts button{justify-content:flex-start;padding:11px}}
