@@ -29,3 +29,10 @@ npm run build
 - Финальная проверка безопасности и подготовка публичного релиза.
 
 Секреты OAuth, токены и пароли должны храниться только в защищённых переменных backend, не в GitHub.
+
+
+## Deployment
+
+- Canonical production hosting: the existing Layero projects `e1ectr0-console` (frontend) and `e1ectr0-console-api` (API).
+- The Netlify project with the same name is a legacy duplicate; new Netlify builds are intentionally skipped to avoid spending its exhausted build credits.
+- Do not create additional hosting projects for this repository without an explicit migration plan.
