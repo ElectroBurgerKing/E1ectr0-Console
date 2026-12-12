@@ -47,6 +47,8 @@ export default function App() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [theme, setTheme] = useState("neon");
   const [settingsReady, setSettingsReady] = useState(false);
+  const [twitchStatus, setTwitchStatus] = useState({ connected: false, configured: false, user: null });
+  const [twitchLoading, setTwitchLoading] = useState(true);
 
   function notify(message) {
     setToast(message);
@@ -74,6 +76,34 @@ export default function App() {
     loadSettings();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadTwitchStatus() {
+      try {
+        const response = await fetch(`${API_URL}/api/twitch/status`, { credentials: "include" });
+        if (!response.ok) throw new Error("status_failed");
+        const data = await response.json();
+        if (!cancelled) setTwitchStatus(data);
+      } catch {
+        if (!cancelled) setTwitchStatus({ connected: false, configured: false, user: null });
+      } finally {
+        if (!cancelled) setTwitchLoading(false);
+      }
+    }
+    const result = new URLSearchParams(window.location.search).get("twitch");
+    if (result === "connected") notify("Аккаунт Twitch успешно подключён");
+    if (result === "failed") notify("Не удалось завершить подключение Twitch");
+    if (result === "state_error") notify("Проверка безопасности Twitch не прошла. Попробуй ещё раз");
+    if (result === "not_configured") notify("Сначала заверши настройку OAuth в Twitch");
+    if (result) window.history.replaceState({}, "", window.location.pathname);
+    loadTwitchStatus();
+    return () => { cancelled = true; };
+  }, []);
+
+  function connectTwitch() {
+    window.location.assign(`${API_URL}/auth/twitch`);
+  }
 
   useEffect(() => {
     if (!settingsReady) return;
@@ -156,7 +186,7 @@ export default function App() {
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTest={addTestDonation}/>}
           {page === "appearance" && <Appearance theme={theme} setTheme={setTheme}/>}
-          {page === "settings" && <SettingsPage notify={notify}/>}
+          {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch}/ >}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
         </div>
       </main>
@@ -240,19 +270,29 @@ function Appearance({theme, setTheme}) {
   </section>;
 }
 
-function SettingsPage({notify}) {
+function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch}) {
+  const connected = Boolean(twitchStatus?.connected);
+  const configured = Boolean(twitchStatus?.configured);
+  const twitchUser = twitchStatus?.user;
   return <div className="two-columns">
     <section className="panel"><div className="panel-heading"><div><h2>Подключения</h2><p>Статус внешних сервисов</p></div><Link2 size={20} className="heading-icon"/></div>
       <div className="integration"><div className="integration-logo da">DA</div><div><b>DonationAlerts</b><small>Получение событий о донатах</small></div><span className="tag offline">Не подключён</span></div>
-      <div className="integration"><div className="integration-logo twitch">T</div><div><b>Twitch</b><small>Сообщения чата и события канала</small></div><span className="tag offline">Не подключён</span></div>
-      <p className="safe-note">Подключение аккаунтов появится после настройки защищённого серверного авторизатора. Не отправляй сюда пароли и токены.</p>
+      <div className="integration">
+        <div className="integration-logo twitch">T</div>
+        <div><b>Twitch</b><small>{twitchLoading ? "Проверяем подключение…" : connected ? `Подключён: ${twitchUser?.displayName || twitchUser?.login}` : "Авторизация аккаунта и профиль канала"}</small></div>
+        <span className={`tag ${connected ? "online" : "offline"}`}>{twitchLoading ? "Проверка" : connected ? "Подключён" : "Не подключён"}</span>
+      </div>
+      {!connected && configured && <button className="primary-button" onClick={onConnectTwitch}><Link2 size={17}/> Подключить Twitch</button>}
+      {!connected && !configured && <p className="safe-note">Почти готово: осталось зарегистрировать OAuth-приложение Twitch и добавить его Client ID и Client Secret в защищённые настройки сервера. Кнопка подключения появится после этого.</p>}
+      {connected && <p className="safe-note">Аккаунт авторизован. Токены хранятся на сервере в зашифрованном виде. Чат и события канала пока ещё не подключены.</p>}
+      <p className="safe-note">Не отправляй пароли, Client Secret или токены в чат и не добавляй их в GitHub.</p>
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>Профиль проекта</h2><p>Информация о рабочем пространстве</p></div><Settings size={20} className="heading-icon"/></div>
       <div className="profile-line"><span>Название</span><b>E1ectr0 Console</b></div>
       <div className="profile-line"><span>Версия</span><b>1.0 · Prototype</b></div>
       <div className="profile-line"><span>Устройство</span><b>PS4 · Direct stream</b></div>
       <div className="profile-line"><span>Режим</span><b>Демонстрационный</b></div>
-      <button className="secondary-button" onClick={()=>notify("Настройки профиля пока демонстрационные")}><Settings size={16}/> Дополнительные настройки</button>
+      <button className="secondary-button" onClick={()=>notify("Дополнительные настройки появятся позже")}><Settings size={16}/> Дополнительные настройки</button>
     </section>
   </div>;
 }
