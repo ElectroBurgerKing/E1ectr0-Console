@@ -292,10 +292,19 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && pathname === "/api/twitch/status") {
+    const configured = Boolean(
+      process.env.TWITCH_CLIENT_ID &&
+      process.env.TWITCH_CLIENT_SECRET &&
+      process.env.TWITCH_REDIRECT_URI &&
+      process.env.TWITCH_OAUTH_STATE_SECRET &&
+      process.env.TWITCH_TOKEN_ENCRYPTION_KEY &&
+      pool
+    );
     const session = readSession(req);
-    if (!session) return sendJson(res, 200, { ok: true, connected: false });
+    if (!session) return sendJson(res, 200, { ok: true, connected: false, configured });
     return sendJson(res, 200, {
       ok: true,
+      configured,
       connected: true,
       user: {
         id: session.twitchUserId,
