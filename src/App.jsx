@@ -410,7 +410,7 @@ export default function App() {
               <h1>{page === "overview" ? "Привет, E1ectr0!" : current?.[1]}</h1>
               <p className="muted">{page === "overview" ? "Твоя панель управления стримом — всё важное в одном месте." : pageDescription(page)}</p>
             </div>
-            <div className="stream-state"><span className="state-dot"/> Трансляция не запущена</div>
+            <div className={`stream-state ${twitchStatus?.stream?.isLive ? "is-live" : ""}`}><span className="state-dot"/> {twitchStatus?.stream?.isLive ? `В ЭФИРЕ · ${Number(twitchStatus.stream.viewerCount || 0).toLocaleString("ru-RU")} зрителей` : twitchStatus?.stream?.error ? "Статус эфира недоступен" : "Сейчас не в эфире"}</div>
           </div>
 
           {page === "overview" && <Overview donations={donations} chat={chat} twitchStatus={twitchStatus} donationalertsStatus={donationalertsStatus} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/> }
@@ -463,18 +463,19 @@ function Overview({donations, chat, twitchStatus, donationalertsStatus, onDonati
   return <>
     <section className="hero-panel">
       <div className="hero-copy">
-        <div className="hero-kicker"><span className="hero-live-dot"/> YOUR STREAM. YOUR CONTROL.</div>
+        <div className="hero-kicker"><span className="hero-live-dot"/> {twitchStatus?.stream?.isLive ? "LIVE · TWITCH CONNECTED" : "YOUR STREAM. YOUR CONTROL."}</div>
         <h2>Твой эфир.<br/><em>Твои правила.</em></h2>
-        <p>Всё, что происходит на стриме, собрано в одной стильной консоли.</p>
+        <p>{twitchStatus?.stream?.isLive ? `Ты в эфире${twitchStatus.stream.title ? `: «${twitchStatus.stream.title}»` : ""}. Следи за зрителями, чатом и поддержкой в одном месте.` : "Всё, что происходит на стриме, собрано в одной стильной консоли."}</p>
         <div className="hero-actions"><button className="primary-button" onClick={() => setPage("settings")}><Link2 size={16}/> Управление подключениями</button><button className="hero-quiet" onClick={() => setPage("alerts")}><Volume2 size={16}/> Настроить звук</button></div>
       </div>
       <div className="hero-orbit"><div className="orbit-ring orbit-ring-one"/><div className="orbit-ring orbit-ring-two"/><div className="orbit-core"><Crown size={34}/><span>E1</span></div><div className="orbit-chip chip-top"><Radio size={13}/> CONSOLE</div><div className="orbit-chip chip-bottom"><Sparkles size={13}/> CREATOR HUB</div></div>
-      <div className="hero-footer"><span><i className={integrationsOnline ? "hero-dot online" : "hero-dot"}/>{integrationsOnline}/2 сервиса подключено</span><span>E1ECTR0 CONSOLE <b>·</b> CONTROL CENTER</span></div>
+      <div className="hero-footer"><span><i className={twitchStatus?.stream?.isLive ? "hero-dot online" : "hero-dot"}/>{twitchStatus?.stream?.isLive ? `LIVE · ${Number(twitchStatus.stream.viewerCount || 0).toLocaleString("ru-RU")} зрителей` : `${integrationsOnline}/2 сервиса подключено`}</span><span>{twitchStatus?.stream?.isLive ? `${twitchStatus.stream.gameName || "TWITCH"} · ` : ""}E1ECTR0 CONSOLE <b>·</b> CONTROL CENTER</span></div>
     </section>
     <div className="stats-grid">
       <Stat label="Донаты сегодня" value={todayDonations.length} note={`Сумма: ${todayRub.toLocaleString("ru-RU")} ₽ · за сегодня`} icon={Heart} color="purple"/>
       <Stat label="Всего донатов" value={donations.length} note="Сохранено в истории" icon={CircleDollarSign} color="blue"/>
-      <Stat label="Сообщения чата" value={chat.length} note="Получено в этой сессии" icon={MessageCircle} color="pink"/>
+      <Stat label="Зрители сейчас" value={twitchStatus?.stream?.isLive ? Number(twitchStatus.stream.viewerCount || 0).toLocaleString("ru-RU") : "—"} note={twitchStatus?.stream?.isLive ? "Смотрят трансляцию" : "Появятся во время эфира"} icon={Radio} color="pink"/>
+      <Stat label="Сообщения чата" value={chat.length} note="Последние полученные сообщения" icon={MessageCircle} color="blue"/>
       <Stat label="Подключения" value={`${integrationsOnline}/2`} note={integrationsOnline === 2 ? "Все сервисы на связи" : "Проверь раздел подключений"} icon={Activity} color="green"/>
     </div>
     <div className="quick-actions">
@@ -482,6 +483,7 @@ function Overview({donations, chat, twitchStatus, donationalertsStatus, onDonati
       <button className="secondary-button" onClick={onChat}><MessageCircle size={17}/> Тестовое сообщение</button>
       <button className="secondary-button sound-button" onClick={() => setSound(!sound)}>{sound ? <Volume2 size={17}/> : <VolumeX size={17}/>} Звук {sound ? "включён" : "выключен"}</button>
     </div>
+    <ActivityWidget chat={chat} donations={donations} setPage={setPage}/>
     <div className="two-columns">
       <section className="panel">
         <div className="panel-heading"><div><h2>Последние донаты</h2><p>Недавняя поддержка зрителей</p></div><button className="text-button" onClick={() => setPage("donations")}>Все <ChevronRight size={15}/></button></div>
@@ -496,6 +498,27 @@ function Overview({donations, chat, twitchStatus, donationalertsStatus, onDonati
   </>;
 }
 
+function ActivityWidget({chat, donations, setPage}) {
+  const [filter, setFilter] = useState("all");
+  const items = [
+    ...chat.slice(0, 10).map((m, i) => ({key: `chat-${m.id || i}`, type: "chat", name: m.name, text: m.message, time: m.time})),
+    ...donations.slice(0, 10).map((d, i) => ({key: `donation-${d.id || i}`, type: "donation", name: d.name, text: `${d.amount || ""} ${d.message || ""}`.trim(), time: d.time}))
+  ].sort((a,b) => String(b.time || "").localeCompare(String(a.time || "")));
+  const visible = items.filter(item => filter === "all" || item.type === filter).slice(0, 6);
+  return <section className="panel activity-widget">
+    <div className="panel-heading"><div><h2>Пульс трансляции</h2><p>Последние события твоего канала</p></div><span className="activity-count">{items.length} событий</span></div>
+    <div className="activity-tabs">
+      <button className={filter === "all" ? "selected" : ""} onClick={() => setFilter("all")}>Все</button>
+      <button className={filter === "chat" ? "selected" : ""} onClick={() => setFilter("chat")}>Чат</button>
+      <button className={filter === "donation" ? "selected" : ""} onClick={() => setFilter("donation")}>Донаты</button>
+    </div>
+    <div className="activity-stream">{visible.length ? visible.map(item => <button className="activity-item" key={item.key} onClick={() => setPage(item.type === "chat" ? "chat" : "donations")}>
+      <span className={`activity-type ${item.type}`}>{item.type === "chat" ? <MessageCircle size={15}/> : <Heart size={15}/>}</span>
+      <span className="activity-copy"><b>{item.name || "Зритель"}</b><small>{item.text || (item.type === "chat" ? "Сообщение в чате" : "Поддержка канала")}</small></span>
+      <time>{item.time || "сейчас"}</time><ChevronRight size={14}/>
+    </button>) : <div className="empty-state">Пока тихо. Новые сообщения и донаты появятся здесь автоматически.</div>}</div>
+  </section>;
+}
 function Donations({donations, onTest}) {
   return <section className="panel full-panel"><div className="panel-heading"><div><h2>История донатов</h2><p>Поступления из подключённого DonationAlerts</p></div><button className="primary-button small" onClick={onTest}>+ Тестовый донат</button></div>
     {donations.length ? donations.map((d,i)=><div className="event-row large" key={i}><div className="event-avatar"><Heart size={16}/></div><div className="event-info"><strong>{d.name}</strong><span>{d.message}</span></div><div className="event-meta"><b>{d.amount}</b><small>{d.time}</small></div></div>) : <div className="empty-state">Пока нет донатов. Новые события появятся здесь автоматически.</div>}
