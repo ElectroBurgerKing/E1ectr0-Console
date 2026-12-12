@@ -970,6 +970,28 @@ async function ensureAppearanceProfilesTable() {
   return appearanceProfilesTablePromise;
 }
 
+let streamMarkersTablePromise = null;
+async function ensureStreamMarkersTable() {
+  if (!pool) throw new Error("Database unavailable");
+  if (!streamMarkersTablePromise) {
+    streamMarkersTablePromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS twitch_stream_markers (
+        id BIGSERIAL PRIMARY KEY,
+        streamer_id TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        stream_title TEXT NOT NULL DEFAULT '',
+        game_name TEXT NOT NULL DEFAULT '',
+        viewer_count INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `).then(() => pool.query(`
+      CREATE INDEX IF NOT EXISTS twitch_stream_markers_streamer_time_idx
+      ON twitch_stream_markers (streamer_id, created_at DESC)
+    `)).catch(error => { streamMarkersTablePromise = null; throw error; });
+  }
+  return streamMarkersTablePromise;
+}
+
 async function readJsonBody(req, maxBytes = 8192) {
   let raw = "";
   for await (const chunk of req) {
@@ -1105,6 +1127,74 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, configured: true, connected: false });
       }
       return sendJson(res, 500, { ok: false, error: "DonationAlerts status unavailable" });
+    }
+  }
+
+  if (pathname === "/api/twitch/appearance/profiles" && (req.method === "GET" || req.method === "PUT")) {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
+    if (!pool) return sendJson(res, 503, { ok: false, error: "Database unavailable" });
+    try {
+      await ensureAppearanceProfilesTable();
+      if (req.method === "GET") {
+        const result = await pool.query("SELECT profiles FROM streamer_appearance_profiles WHERE streamer_id = $1", [String(session.sub)]);
+        return sendJson(res, 200, { ok: true, profiles: result.rows[0]?.profiles || [], account: session.login });
+      }
+      const body = await readJsonBody(req, 8000000);
+      if (!Array.isArray(body.profiles) || body.profiles.length > 8) return sendJson(res, 400, { ok: false, error: "Invalid profiles payload" });
+      const validThemes = ["neon", "minimal", "forest", "winter", "cyberpunk", "tactical", "battle", "sunset"];
+      const profiles = [];
+      for (const profile of body.profiles) {
+        if (!profile || typeof profile !== "object" ||
+            !(typeof profile.id === "string" || (typeof profile.id === "number" && Number.isFinite(profile.id))) || String(profile.id).length > 64 ||
+            typeof profile.name !== "string" || !profile.name.trim() || profile.name.length > 24 ||
+            !validThemes.includes(profile.theme) || typeof profile.accent !== "string" ||
+            !/^#[0-9a-f]{6}$/i.test(profile.accent) || typeof profile.motion !== "boolean") {
+          return sendJson(res, 400, { ok: false, error: "Invalid appearance profile" });
+        }
+        const wallpaper = typeof profile.wallpaper === "string" ? profile.wallpaper : "";
+        if (wallpaper && (wallpaper.length > 900000 || !/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(wallpaper))) {
+          return sendJson(res, 400, { ok: false, error: "Invalid profile wallpaper" });
+        }
+        profiles.push({ id: String(profile.id), name: profile.name.trim(), theme: profile.theme, accent: profile.accent, motion: profile.motion, wallpaper });
+      }
+      await pool.query(`INSERT INTO streamer_appearance_profiles (streamer_id, profiles)
+        VALUES ($1, $2::jsonb) ON CONFLICT (streamer_id)
+        DO UPDATE SET profiles = EXCLUDED.profiles, updated_at = NOW()`,
+        [String(session.sub), JSON.stringify(profiles)]);
+      return sendJson(res, 200, { ok: true, saved: true, count: profiles.length, account: session.login });
+    } catch (error) {
+      console.error("Twitch appearance profiles error:", String(error?.message || error));
+      return sendJson(res, 500, { ok: false, error: "Не удалось синхронизировать профили Twitch" });
+    }
+  }
+
+  if (pathname === "/api/twitch/markers" && (req.method === "GET" || req.method === "POST")) {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
+    if (!pool) return sendJson(res, 503, { ok: false, error: "Database unavailable" });
+    try {
+      await ensureStreamMarkersTable();
+      if (req.method === "GET") {
+        const result = await pool.query(`SELECT id, note, stream_title AS "streamTitle", game_name AS "gameName",
+          viewer_count AS "viewerCount", created_at AS "createdAt"
+          FROM twitch_stream_markers WHERE streamer_id = $1 ORDER BY created_at DESC LIMIT 50`, [String(session.sub)]);
+        return sendJson(res, 200, { ok: true, markers: result.rows });
+      }
+      const body = await readJsonBody(req, 4096);
+      const note = typeof body.note === "string" ? body.note.trim().slice(0, 180) : "";
+      const streamTitle = typeof body.streamTitle === "string" ? body.streamTitle.slice(0, 300) : "";
+      const gameName = typeof body.gameName === "string" ? body.gameName.slice(0, 120) : "";
+      const viewerCount = Math.max(0, Math.min(10000000, Math.floor(Number(body.viewerCount) || 0)));
+      const result = await pool.query(`INSERT INTO twitch_stream_markers (streamer_id, note, stream_title, game_name, viewer_count)
+        VALUES ($1,$2,$3,$4,$5)
+        RETURNING id, note, stream_title AS "streamTitle", game_name AS "gameName",
+        viewer_count AS "viewerCount", created_at AS "createdAt"`,
+        [String(session.sub), note, streamTitle, gameName, viewerCount]);
+      return sendJson(res, 201, { ok: true, marker: result.rows[0] });
+    } catch (error) {
+      console.error("Stream marker error:", String(error?.message || error));
+      return sendJson(res, 500, { ok: false, error: "Не удалось сохранить момент эфира" });
     }
   }
 
