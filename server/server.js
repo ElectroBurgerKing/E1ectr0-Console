@@ -1094,7 +1094,7 @@ const server = http.createServer(async (req, res) => {
   }
 
 
-  if (pathname === "/api/overlay/config" && (req.method === "GET" || req.method === "PUT")) {
+  if (pathname === "/api/twitch/overlay/config" && (req.method === "GET" || req.method === "PUT")) {
     const session = readSession(req);
     if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
     try {
