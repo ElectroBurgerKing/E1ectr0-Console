@@ -542,7 +542,7 @@ function AnalyticsPage({data, loading, error, hours, setHours, connected}) {
   return <div className="analytics-page">
     <section className="analytics-hero panel">
       <div><div className="eyebrow"><TrendingUp size={14}/> CREATOR ANALYTICS</div><h2>Аудитория в движении</h2><p>История зрителей записывается автоматически, пока панель подключена к Twitch.</p></div>
-      <div className="analytics-range">{[[1,"24 часа"],[24,"7 дней"],[168,"7 дней · подробно"]].map(([value,label])=><button key={value} className={hours===value?"selected":""} onClick={()=>setHours(value)}>{label}</button>)}</div>
+      <div className="analytics-range">{[[1,"1 час"],[24,"24 часа"],[168,"7 дней"]].map(([value,label])=><button key={value} className={hours===value?"selected":""} onClick={()=>setHours(value)}>{label}</button>)}</div>
     </section>
     {!connected ? <div className="empty-state">Сначала подключи Twitch в разделе «Настройки», чтобы собирать статистику.</div> : <>
       <div className="analytics-stats">
