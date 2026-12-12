@@ -451,8 +451,9 @@ function SettingsPage({notify, twitchStatus, twitchLoading, onConnectTwitch, don
   return <div className="two-columns">
     <section className="panel"><div className="panel-heading"><div><h2>Подключения</h2><p>Статус внешних сервисов</p></div><Link2 size={20} className="heading-icon"/></div>
       <div className="integration"><div className="integration-logo da">DA</div><div><b>DonationAlerts</b><small>{donationalertsLoading ? "Проверяем подключение…" : donationalertsStatus?.connected ? `Подключён: ${donationalertsStatus.user?.name || "аккаунт"}` : "Получение событий о донатах"}</small></div><span className={`tag ${donationalertsStatus?.connected ? "online" : "offline"}`}>{donationalertsLoading ? "Проверка" : donationalertsStatus?.connected ? "Подключён" : "Не подключён"}</span></div>
-      {!donationalertsStatus?.connected && donationalertsStatus?.configured && connected && <button className="primary-button" onClick={onConnectDonationAlerts}><Link2 size={17}/> Подключить DonationAlerts</button>}
-      {!donationalertsStatus?.connected && !donationalertsStatus?.configured && <p className="safe-note">Client ID уже добавлен. Осталось сохранить Client Secret в защищённых переменных Layero — не отправляй его в чат и не добавляй в GitHub.</p>}
+      {!donationalertsStatus?.connected && !donationalertsLoading && <button className="primary-button" onClick={onConnectDonationAlerts}><Link2 size={17}/> Подключить DonationAlerts</button>}
+      {!donationalertsStatus?.connected && !donationalertsStatus?.configured && <p className="safe-note">Если после нажатия появится сообщение о настройке, проверим переменные сервера. Client Secret не отправляй в чат и не добавляй в GitHub.</p>}
+      {!donationalertsStatus?.connected && !connected && <p className="safe-note">Для авторизации сначала потребуется активное подключение Twitch.</p>}
       {donationalertsStatus?.connected && <p className="safe-note">Аккаунт DonationAlerts авторизован. Данные доступа хранятся на сервере в зашифрованном виде.</p>}
       <div className="integration">
         <div className="integration-logo twitch">T</div>
