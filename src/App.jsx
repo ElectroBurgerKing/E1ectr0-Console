@@ -209,7 +209,7 @@ export default function App() {
   const PageIcon = current?.[2] || LayoutDashboard;
 
   return (
-    <div className={`app ${theme === "minimal" ? "minimal" : ""}`}>
+    <div className={`app ${theme}`}>
       <aside className={`sidebar ${mobileMenu ? "open" : ""}`}>
         <div className="brand">
           <div className="brand-mark"><Crown size={24}/></div>
