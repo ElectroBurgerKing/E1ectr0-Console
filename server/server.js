@@ -382,6 +382,54 @@ async function startDonationAlertsConnection(streamerId) {
   }
 }
 
+const twitchTokenValidationCache = new Map();
+
+async function getTwitchAccessToken(streamerId) {
+  const result = await pool.query(
+    'SELECT access_token_ciphertext, access_token_iv, access_token_tag, refresh_token_ciphertext, refresh_token_iv, refresh_token_tag FROM streamer_credentials WHERE streamer_id = $1',
+    [String(streamerId)]
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error('Не найдены сохранённые данные Twitch.');
+  let accessToken = decryptToken(row, 'access_token');
+  const cached = twitchTokenValidationCache.get(String(streamerId));
+  if (cached && cached.until > Date.now()) return accessToken;
+  const validate = token => fetch('https://id.twitch.tv/oauth2/validate', {
+    headers: { Authorization: 'OAuth ' + token },
+    signal: AbortSignal.timeout(10000)
+  });
+  const validation = await validate(accessToken);
+  if (validation.ok) {
+    twitchTokenValidationCache.set(String(streamerId), { until: Date.now() + 45000 });
+    return accessToken;
+  }
+  if (validation.status !== 401) throw new Error('Не удалось проверить Twitch OAuth (' + validation.status + ').');
+  const clientId = process.env.TWITCH_CLIENT_ID;
+  const clientSecret = process.env.TWITCH_CLIENT_SECRET;
+  if (!clientId || !clientSecret) throw new Error('Не настроены Twitch OAuth credentials.');
+  const refreshToken = decryptToken(row, 'refresh_token');
+  const refreshResponse = await fetch('https://id.twitch.tv/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!refreshResponse.ok) {
+    const details = await refreshResponse.text().catch(() => '');
+    console.error('Twitch token refresh failed:', refreshResponse.status, details.slice(0, 250));
+    throw new Error('Twitch не смог обновить OAuth-токен (' + refreshResponse.status + '). Требуется повторная авторизация.');
+  }
+  const tokens = await refreshResponse.json();
+  if (!tokens.access_token || !tokens.refresh_token) throw new Error('Twitch вернул неполный набор токенов. Переподключи аккаунт.');
+  const access = encryptToken(tokens.access_token);
+  const refresh = encryptToken(tokens.refresh_token);
+  await pool.query(
+    'UPDATE streamer_credentials SET access_token_ciphertext=$2, access_token_iv=$3, access_token_tag=$4, refresh_token_ciphertext=$5, refresh_token_iv=$6, refresh_token_tag=$7, token_expires_at=$8, scopes=$9::jsonb, updated_at=NOW() WHERE streamer_id=$1',
+    [String(streamerId), access.ciphertext, access.iv, access.tag, refresh.ciphertext, refresh.iv, refresh.tag, new Date(Date.now() + Number(tokens.expires_in || 0) * 1000), JSON.stringify(tokens.scope || [])]
+  );
+  twitchTokenValidationCache.set(String(streamerId), { until: Date.now() + 45000 });
+  return tokens.access_token;
+}
 async function startChatConnection(streamerId, twitchUserId) {
   const existing = chatConnections.get(streamerId);
   if (existing) {
@@ -397,8 +445,7 @@ async function startChatConnection(streamerId, twitchUserId) {
 
   try {
     const result = await pool.query(
-      `SELECT access_token_ciphertext, access_token_iv, access_token_tag, scopes
-       FROM streamer_credentials WHERE streamer_id = $1`,
+      `SELECT scopes FROM streamer_credentials WHERE streamer_id = $1`,
       [streamerId]
     );
     const row = result.rows[0];
@@ -417,7 +464,7 @@ async function startChatConnection(streamerId, twitchUserId) {
       return;
     }
 
-    const accessToken = decryptToken(row, "access_token");
+    const accessToken = await getTwitchAccessToken(streamerId);
     const ws = new WebSocket("wss://eventsub.wss.twitch.tv/ws");
     state.ws = ws;
     state.phase = "websocket_connecting";
@@ -950,19 +997,32 @@ const server = http.createServer(async (req, res) => {
     try { await startChatConnection(session.sub, session.twitchUserId); } catch (error) {
       console.error("Could not start Twitch chat connection", error);
     }
+    let stream = { isLive: false, title: "", gameName: "", viewerCount: 0, startedAt: null, error: null };
+    try {
+      const accessToken = await getTwitchAccessToken(session.sub);
+      const streamResponse = await fetch("https://api.twitch.tv/helix/streams?user_id=" + encodeURIComponent(session.twitchUserId), {
+        headers: { "Client-ID": process.env.TWITCH_CLIENT_ID, "Authorization": "Bearer " + accessToken },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!streamResponse.ok) throw new Error("Twitch streams API returned " + streamResponse.status);
+      const streamPayload = await streamResponse.json();
+      const live = streamPayload.data?.[0];
+      if (live) stream = {
+        isLive: true, title: live.title || "", gameName: live.game_name || "",
+        viewerCount: Number(live.viewer_count || 0), startedAt: live.started_at || null, error: null
+      };
+    } catch (error) {
+      stream.error = String(error?.message || error).slice(0, 180);
+      console.error("Could not load Twitch live status:", stream.error);
+    }
     const chatState = chatConnections.get(session.sub);
     return sendJson(res, 200, {
-      ok: true,
-      configured,
-      connected: true,
+      ok: true, configured, connected: true,
       chatConnected: Boolean(chatState?.connected && chatState?.subscribed),
       chatPhase: chatState?.phase || "not_started",
       chatError: chatState?.error || null,
-      user: {
-        id: session.twitchUserId,
-        login: session.login,
-        displayName: session.displayName
-      }
+      stream,
+      user: { id: session.twitchUserId, login: session.login, displayName: session.displayName }
     });
   }
 
