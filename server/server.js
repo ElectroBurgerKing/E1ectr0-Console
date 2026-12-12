@@ -176,7 +176,7 @@ async function startChatConnection(streamerId, twitchUserId) {
       const list = chatMessages.get(streamerId) || [];
       list.unshift({
         id: event.message_id || `${Date.now()}-${Math.random()}`,
-        name: event.ch chatter_user_name || event.chatter_user_login || "Twitch viewer",
+        name: event.chatter_user_name || event.chatter_user_login || "Twitch viewer",
         color: event.color || "#a78bfa",
         message: event.message?.text || "",
         time: new Date().toISOString()
