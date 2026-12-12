@@ -295,7 +295,8 @@ export default function App() {
             });
             if (recent.length) {
               const newest = recent[0];
-              setDonationNotification({ name: newest.name || "Анонимный зритель", amount: `${newest.amount} ${newest.currency === "RUB" ? "₽" : newest.currency}`, message: newest.message || "" });
+              const mappedNewest = mapDonation(newest);
+              setDonationNotification({ name: mappedNewest.name, amount: mappedNewest.amount, message: mappedNewest.message });
               window.setTimeout(() => setDonationNotification(null), 6500);
               if (sound) playAlertSound(donationSound);
             }
@@ -412,7 +413,7 @@ export default function App() {
             <div className="stream-state"><span className="state-dot"/> Трансляция не запущена</div>
           </div>
 
-          {page === "overview" && <Overview donations={donations} chat={chat} twitchStatus={twitchStatus} donationalertsStatus={donationalertsStatus} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/ >}
+          {page === "overview" && <Overview donations={donations} chat={chat} twitchStatus={twitchStatus} donationalertsStatus={donationalertsStatus} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/> }
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
