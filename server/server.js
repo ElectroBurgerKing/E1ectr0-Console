@@ -596,6 +596,17 @@ async function startChatConnection(streamerId, twitchUserId) {
             state.phase = "connected";
             state.error = null;
             console.log("Twitch chat EventSub subscription enabled");
+            if (scopes.includes("moderator:read:chat_messages")) {
+              for (const eventType of ["channel.chat.message_delete", "channel.chat.clear", "channel.chat.clear_user_messages"]) {
+                const modResponse = await fetch("https://api.twitch.tv/helix/eventsub/subscriptions", {
+                  method: "POST",
+                  headers: { "Client-ID": process.env.TWITCH_CLIENT_ID, "Authorization": `Bearer ${accessToken}`, "Content-Type": "application/json" },
+                  body: JSON.stringify({ type: eventType, version: "1", condition: { broadcaster_user_id: twitchUserId, moderator_user_id: twitchUserId }, transport: { method: "websocket", session_id: sessionId } }),
+                  signal: AbortSignal.timeout(12000)
+                });
+                if (!modResponse.ok) console.error("Twitch moderation subscription failed:", eventType, modResponse.status, (await modResponse.text()).slice(0,180));
+              }
+            }
           }
         } catch (error) {
           clearTimeout(subscriptionTimer);
@@ -605,18 +616,31 @@ async function startChatConnection(streamerId, twitchUserId) {
           console.error(state.error);
         }
       } else if (type === "notification" &&
-                 packet.payload?.subscription?.type === "channel.chat.message") {
-        const event = packet.payload.event;
-        if (!event) return;
+                 ["channel.chat.message", "channel.chat.message_delete", "channel.chat.clear", "channel.chat.clear_user_messages"].includes(packet.payload?.subscription?.type)) {
+        const event = packet.payload.event || {};
         const list = chatMessages.get(streamerId) || [];
-        list.unshift({
-          id: event.message_id || `${Date.now()}-${Math.random()}`,
-          name: event.chatter_user_name || event.chatter_user_login || "Twitch viewer",
-          color: event.color || "#a78bfa",
-          message: event.message?.text || "",
-          time: new Date().toISOString()
-        });
-        chatMessages.set(streamerId, list.slice(0, 100));
+        const eventType = packet.payload.subscription.type;
+        if (eventType === "channel.chat.message") {
+          list.unshift({
+            id: event.message_id || `${Date.now()}-${Math.random()}`,
+            kind: "message",
+            name: event.chatter_user_name || event.chatter_user_login || "Twitch viewer",
+            color: event.color || "#a78bfa",
+            message: event.message?.text || "",
+            time: new Date().toISOString()
+          });
+        } else if (eventType === "channel.chat.message_delete") {
+          const target = list.find(item => item.id === event.message_id);
+          if (target) { target.kind = "deleted"; target.deletedAt = new Date().toISOString(); }
+          else list.unshift({ id: `deleted-${event.message_id || Date.now()}`, kind: "deleted", name: event.user_name || "Модерация", message: "Сообщение удалено модератором", time: new Date().toISOString() });
+        } else if (eventType === "channel.chat.clear_user_messages") {
+          for (const item of list) if (item.name === event.target_user_name && item.kind === "message") item.kind = "deleted";
+          list.unshift({ id: `clear-user-${Date.now()}`, kind: "moderation", name: "Модерация", message: `Очищены сообщения пользователя ${event.target_user_name || "зрителя"}`, time: new Date().toISOString() });
+        } else {
+          for (const item of list) if (item.kind === "message") item.kind = "deleted";
+          list.unshift({ id: `clear-all-${Date.now()}`, kind: "moderation", name: "Модерация", message: "История чата очищена", time: new Date().toISOString() });
+        }
+        chatMessages.set(streamerId, list.slice(0, 150));
       } else if (type === "session_reconnect") {
         state.phase = "reconnecting";
         state.reconnectUrl = packet.payload?.session?.reconnect_url;
@@ -1155,7 +1179,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       service: "E1ectr0 Console API",
-      version: "0.5.0",
+      version: "0.6.0",
       message: "Серверная часть запущена."
     });
   }
