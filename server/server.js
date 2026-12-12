@@ -121,6 +121,7 @@ const chatConnections = new Map();
 const chatMessages = new Map();
 const donationConnections = new Map();
 const donationEvents = new Map();
+const donationRestSyncAt = new Map();
 let donationEventsTablePromise = null;
 
 async function ensureDonationEventsTable() {
@@ -239,6 +240,34 @@ async function getDonationAlertsAccessToken(streamerId) {
     ]
   );
   return tokens.access_token;
+}
+
+async function syncDonationAlertsRest(streamerId) {
+  const key = String(streamerId);
+  const lastSync = donationRestSyncAt.get(key) || 0;
+  if (Date.now() - lastSync < 10000) return;
+  donationRestSyncAt.set(key, Date.now());
+
+  try {
+    const accessToken = await getDonationAlertsAccessToken(key);
+    if (!accessToken) throw new Error("DonationAlerts credentials not found");
+    const response = await fetch("https://www.donationalerts.com/api/v1/alerts/donations?page=1", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) {
+      const details = await response.text().catch(() => "");
+      throw new Error("DonationAlerts donations request failed (" + response.status + "): " + details.slice(0, 180));
+    }
+    const payload = await response.json();
+    const items = Array.isArray(payload.data) ? payload.data : [];
+    for (const donation of items.slice().reverse()) {
+      await rememberDonation(key, donation);
+    }
+  } catch (error) {
+    donationRestSyncAt.delete(key);
+    console.error("DonationAlerts REST sync failed:", String(error?.message || error).slice(0, 300));
+  }
 }
 
 async function startDonationAlertsConnection(streamerId) {
@@ -836,6 +865,7 @@ const server = http.createServer(async (req, res) => {
     const session = readSession(req);
     if (!session) return sendJson(res, 401, { ok: false, error: "Twitch session required" });
     const connection = await startDonationAlertsConnection(session.sub);
+    await syncDonationAlertsRest(session.sub);
     try {
       await ensureDonationEventsTable();
       const savedEvents = await pool.query(
