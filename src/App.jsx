@@ -34,7 +34,7 @@ const nav = [
 
 export default function App() {
   const [page, setPage] = useState("overview");
-  const [overlayConfig, setOverlayConfig] = useState(() => { try { return { ...{template:"neon", position:"bottom-right", scale:100, duration:6, accent:"#a78bfa", donations:true, chat:true}, ...JSON.parse(localStorage.getItem("e1ectr0_overlay_config") || "{}") }; } catch { return {template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true}; } });
+  const [overlayConfig, setOverlayConfig] = useState(() => { try { return { ...{template:"neon", position:"bottom-right", scale:100, duration:6, accent:"#a78bfa", donations:true, chat:true, showAmount:true, showMessage:true, showChatName:true}, ...JSON.parse(localStorage.getItem("e1ectr0_overlay_config") || "{}") }; } catch { return {template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true,showAmount:true,showMessage:true,showChatName:true}; } });
   const [overlayDemo, setOverlayDemo] = useState("donation");
   const [donations, setDonations] = useState(initialDonations);
   const [chat, setChat] = useState(initialChat);
@@ -725,7 +725,7 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
   return <div className="overlay-studio">
     <section className="panel overlay-controls">
       <div className="panel-heading"><div><h2>Настройка оверлея</h2><p>Параметры сохраняются на этом устройстве автоматически</p></div><Sparkles size={20} className="heading-icon"/></div>
-      <label className="overlay-field"><span>Стиль уведомления</span><select value={config.template} onChange={e=>update("template",e.target.value)}><option value="neon">Neon Gaming</option><option value="minimal">Minimal Glass</option><option value="arcade">Arcade Frame</option></select></label>
+      <label className="overlay-field"><span>Стиль уведомления</span><select value={config.template} onChange={e=>update("template",e.target.value)}><option value="neon">Neon Gaming</option><option value="minimal">Minimal Glass</option><option value="arcade">Arcade Frame</option><option value="glass">Crystal Glass</option><option value="holo">Hologram</option><option value="compact">Compact HUD</option></select></label>
       <label className="overlay-field"><span>Расположение</span><select value={config.position} onChange={e=>update("position",e.target.value)}><option value="top-left">Сверху слева</option><option value="top-center">Сверху по центру</option><option value="top-right">Сверху справа</option><option value="bottom-left">Снизу слева</option><option value="bottom-center">Снизу по центру</option><option value="bottom-right">Снизу справа</option></select></label>
       <label className="overlay-field"><span>Масштаб <b>{scale}%</b></span><input type="range" min="70" max="140" step="5" value={scale} onChange={e=>update("scale",Number(e.target.value))}/></label>
       <label className="overlay-field"><span>Длительность показа <b>{config.duration} сек.</b></span><input type="range" min="3" max="15" value={config.duration} onChange={e=>update("duration",Number(e.target.value))}/></label>
@@ -733,6 +733,11 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
       <div className="overlay-switches">
         <label className="toggle-row"><span><b>Оповещения о донатах</b><small>Показывать поддержку зрителей</small></span><input type="checkbox" checked={config.donations} onChange={e=>update("donations",e.target.checked)}/></label>
         <label className="toggle-row"><span><b>Оповещения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" checked={config.chat} onChange={e=>update("chat",e.target.checked)}/></label>
+      </div>
+      <div className="overlay-detail-switches">
+        <label className="toggle-row"><span><b>Сумма доната</b><small>Показывать размер поддержки</small></span><input type="checkbox" checked={config.showAmount!==false} onChange={e=>update("showAmount",e.target.checked)}/></label>
+        <label className="toggle-row"><span><b>Текст сообщения</b><small>Показывать текст доната или чата</small></span><input type="checkbox" checked={config.showMessage!==false} onChange={e=>update("showMessage",e.target.checked)}/></label>
+        <label className="toggle-row"><span><b>Имя автора чата</b><small>Показывать ник рядом с сообщением</small></span><input type="checkbox" checked={config.showChatName!==false} onChange={e=>update("showChatName",e.target.checked)}/></label>
       </div>
       <div className="overlay-test-actions"><button className="primary-button" onClick={()=>{setDemo("donation");onNotify("Тест доната показан в предпросмотре");}}><Heart size={16}/> Тест доната</button><button className="secondary-button" onClick={()=>{setDemo("chat");onNotify("Тест чата показан в предпросмотре");}}><MessageCircle size={16}/> Тест чата</button></div>
       <div className="public-overlay-box"><div><b>Публичная ссылка оверлея</b><small>{syncState}</small></div>{overlayUrl ? <><input readOnly value={overlayUrl}/><button className="secondary-button" onClick={()=>{navigator.clipboard?.writeText(overlayUrl).then(()=>onNotify("Ссылка оверлея скопирована")).catch(()=>onNotify("Не удалось скопировать ссылку"));}}>Копировать ссылку</button></> : <p className="safe-note">Подключи Twitch в разделе «Настройки», чтобы создать личную ссылку.</p>}</div><p className="safe-note">Ссылка открывает прозрачную страницу с уведомлениями. Не публикуй её открыто: любой, у кого есть ссылка, сможет просматривать события оверлея.</p>
@@ -742,9 +747,9 @@ function OverlayStudio({config,setConfig,demo,setDemo,chat,donations,onNotify}) 
       <div className={"overlay-stage "+positionClass}>
         <div className={"overlay-sample "+config.template} style={{"--overlay-accent":config.accent,"--overlay-scale":scale/100}}>
           <div className="overlay-sample-kicker"><span className="overlay-live-dot"/>{sample.label}</div>
-          <strong>{sample.name}</strong>
-          {sample.amount && <b>{sample.amount}</b>}
-          <p>{sample.text}</p>
+          <strong className={demo==="chat"&&config.showChatName===false?"hidden":""}>{sample.name}</strong>
+          {sample.amount && config.showAmount!==false && <b>{sample.amount}</b>}
+          <p className={config.showMessage===false?"hidden":""}>{sample.text}</p>
           <div className="overlay-progress"><span style={{animationDuration:config.duration+"s"}}/></div>
         </div>
         <div className="overlay-stage-watermark">E1ECTR0 · LIVE PREVIEW</div>
