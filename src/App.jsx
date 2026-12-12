@@ -248,6 +248,17 @@ export default function App() {
     const item = { name: "E1ectr0_Fan", amount: "250 ₽", message: "Тестовое уведомление 💜", time: new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"}) };
     setDonations(prev => [item, ...prev]);
     notify("Добавлен тестовый донат");
+    // A test donation is triggered by a click, so unlock audio in the user gesture.
+    if (sound) {
+      if (donationSound === "custom") {
+        playAlertSound("custom");
+      } else {
+        prepareAlertSound(true).then(ready => {
+          if (ready) playAlertSound(donationSound);
+          else notify("Не удалось включить звук. Нажми «Проверить звук» и проверь громкость.");
+        });
+      }
+    }
   }
 
   function addTestChat() {
