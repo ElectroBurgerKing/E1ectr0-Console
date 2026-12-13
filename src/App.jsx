@@ -20,6 +20,10 @@ function getDeviceId() {
 const initialDonations = [];
 const initialChat = [];
 
+function TwitchMark() {
+  return <span className="twitch-mark" aria-hidden="true">T</span>;
+}
+
 const nav = [
   ["overview", "Обзор", LayoutDashboard],
   ["analytics", "Аналитика", TrendingUp],
@@ -35,6 +39,9 @@ const nav = [
 
 export default function App() {
   const [page, setPage] = useState("overview");
+  const [workspaceMode, setWorkspaceMode] = useState(() => localStorage.getItem("e1ectr0_workspace_mode") || "studio");
+  const [guestPreview, setGuestPreview] = useState(false);
+  useEffect(() => { localStorage.setItem("e1ectr0_workspace_mode", workspaceMode); }, [workspaceMode]);
   const [overlayConfig, setOverlayConfig] = useState(() => { try { return { ...{template:"neon", position:"bottom-right", scale:100, duration:6, accent:"#a78bfa", donations:true, chat:true, showAmount:true, showMessage:true, showChatName:true}, ...JSON.parse(localStorage.getItem("e1ectr0_overlay_config") || "{}") }; } catch { return {template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true,showAmount:true,showMessage:true,showChatName:true}; } });
   const [overlayDemo, setOverlayDemo] = useState("donation");
   const [donations, setDonations] = useState(initialDonations);
@@ -466,8 +473,39 @@ export default function App() {
   const current = nav.find(n => n[0] === page);
   const PageIcon = current?.[2] || LayoutDashboard;
 
+  if (!twitchLoading && !twitchStatus.connected && !guestPreview) {
+    return (
+      <div className="welcome-gate">
+        <div className="welcome-gate-noise" aria-hidden="true"/>
+        <header className="gate-header">
+          <div className="gate-brand"><span className="gate-brand-mark"><Crown size={22}/></span><span><b>E1ectr0</b><small>CONSOLE</small></span></div>
+          <span className="gate-beta">CREATOR PLATFORM · BETA</span>
+        </header>
+        <main className="gate-main">
+          <section className="gate-copy">
+            <span className="gate-kicker"><Radio size={14}/> STREAM CONTROL CENTER</span>
+            <h1>Твой стрим.<br/><em>Твои правила.</em></h1>
+            <p>Управляй чатом, донатами, уведомлениями и оверлеями в одном месте. Подключи Twitch, чтобы создать личное рабочее пространство.</p>
+            <div className="gate-actions">
+              <button className="gate-primary" onClick={connectTwitch}><TwitchMark/> Войти через Twitch <ChevronRight size={17}/></button>
+              <button className="gate-secondary" onClick={() => setGuestPreview(true)}>Ознакомиться с платформой</button>
+            </div>
+            <small className="gate-note">Вход использует авторизацию Twitch. Пароль от Twitch мы не получаем.</small>
+          </section>
+          <section className="gate-preview" aria-label="Предпросмотр панели управления">
+            <div className="gate-preview-top"><span><i/> E1ECTR0 WORKSPACE</span><b>LIVE CONTROL</b></div>
+            <div className="gate-preview-title"><small>CREATOR OVERVIEW</small><strong>Всё под контролем.</strong></div>
+            <div className="gate-preview-stats"><div><small>ЧАТ</small><b>В реальном времени</b><span>Сообщения Twitch</span></div><div><small>ДОНАТЫ</small><b>Все события</b><span>DonationAlerts</span></div><div><small>ОВЕРЛЕИ</small><b>Твой стиль</b><span>Настройка без ПК</span></div></div>
+            <div className="gate-preview-feed"><span className="gate-feed-dot"/><div><b>Твоё пространство готово</b><small>Подключи аккаунт, чтобы начать</small></div><Sparkles size={18}/></div>
+          </section>
+        </main>
+        <footer className="gate-footer"><span>© E1ECTR0 CONSOLE</span><span>Создано для консольных стримеров</span></footer>
+      </div>
+    );
+  }
+
   return (
-    <div className={`app ${theme} ${wallpaper ? "has-wallpaper" : ""} ${motion ? "" : "motion-off"}`} style={{"--user-accent":accent}}>
+    <div className={`app ${theme} layout-${workspaceMode} ${wallpaper ? "has-wallpaper" : ""} ${motion ? "" : "motion-off"}`} style={{"--user-accent":accent}}>
       {theme === "winter" && <div className="snowfall" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>}
       <aside className={`sidebar ${mobileMenu ? "open" : ""}`}>
         <div className="brand">
@@ -495,7 +533,16 @@ export default function App() {
         <header className="topbar">
           <button className="menu-button" onClick={() => setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button>
           <div className="breadcrumb"><span>Рабочее пространство</span><b>/</b><strong>{current?.[1]}</strong></div>
-          <div className="top-right"><span className="status-pill"><i/> BETA</span><div className="avatar">E</div></div>
+          <div className="top-right">
+            <div className="workspace-switch" aria-label="Вариант интерфейса">
+              <button className={workspaceMode === "compact" ? "selected" : ""} onClick={() => setWorkspaceMode("compact")} title="Компактный интерфейс">Компакт</button>
+              <button className={workspaceMode === "studio" ? "selected" : ""} onClick={() => setWorkspaceMode("studio")} title="Студия">Студия</button>
+              <button className={workspaceMode === "focus" ? "selected" : ""} onClick={() => setWorkspaceMode("focus")} title="Минималистичный интерфейс">Фокус</button>
+            </div>
+            {!twitchStatus.connected && <button className="guest-login-button" onClick={connectTwitch}>Войти через Twitch</button>}
+            <span className="status-pill"><i/> {twitchStatus.connected ? "АККАУНТ" : "ДЕМО"}</span>
+            <div className="avatar">{twitchStatus.connected ? String(twitchStatus.user?.displayName || twitchStatus.user?.login || "E").slice(0,1).toUpperCase() : "G"}</div>
+          </div>
         </header>
 
         <div className="content">
