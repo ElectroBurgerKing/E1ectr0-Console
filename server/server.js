@@ -1296,7 +1296,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && pathname.startsWith("/api/overlay/extension/")) {
     const channelId = pathname.slice("/api/overlay/extension/".length);
-    if (!/^\\d{5,30}$/.test(channelId)) return sendJson(res, 404, {ok:false,error:"Channel not found"});
+    if (!/^\d{5,30}$/.test(channelId)) return sendJson(res, 404, {ok:false,error:"Channel not found"});
     try {
       await ensureOverlayConfigTable();
       const result = await pool.query("SELECT streamer_id, config FROM overlay_public_configs WHERE streamer_id = $1", [channelId]);
