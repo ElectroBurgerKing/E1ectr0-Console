@@ -119,6 +119,44 @@ function decryptToken(row, prefix) {
 
 const chatConnections = new Map();
 const chatMessages = new Map();
+const chatMessagesLoaded = new Set();
+let twitchChatTablePromise = null;
+
+async function ensureTwitchChatTable() {
+  if (!pool) throw new Error("Database unavailable");
+  if (!twitchChatTablePromise) {
+    twitchChatTablePromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS twitch_chat_messages (
+        streamer_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'message',
+        name TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT '#a78bfa',
+        message TEXT NOT NULL DEFAULT '',
+        event_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (streamer_id, message_id)
+      )
+    `).then(() => pool.query(`
+      CREATE INDEX IF NOT EXISTS twitch_chat_messages_streamer_time_idx
+      ON twitch_chat_messages (streamer_id, event_time DESC)
+    `)).catch(error => { twitchChatTablePromise = null; throw error; });
+  }
+  return twitchChatTablePromise;
+}
+
+async function persistTwitchChatMessage(streamerId, item) {
+  if (!pool || !item?.id) return;
+  await ensureTwitchChatTable();
+  await pool.query(`
+    INSERT INTO twitch_chat_messages (streamer_id, message_id, kind, name, color, message, event_time, updated_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+    ON CONFLICT (streamer_id, message_id) DO UPDATE SET
+      kind=EXCLUDED.kind, name=EXCLUDED.name, color=EXCLUDED.color,
+      message=EXCLUDED.message, event_time=EXCLUDED.event_time, updated_at=NOW()
+  `, [String(streamerId), String(item.id), item.kind || "message", item.name || "", item.color || "#a78bfa", item.message || "", item.time || new Date().toISOString()]);
+}
+
 const donationConnections = new Map();
 const donationEvents = new Map();
 const donationRestSyncAt = new Map();
@@ -641,6 +679,30 @@ async function startChatConnection(streamerId, twitchUserId) {
           list.unshift({ id: `clear-all-${Date.now()}`, kind: "moderation", name: "Модерация", message: "История чата очищена", time: new Date().toISOString() });
         }
         chatMessages.set(streamerId, list.slice(0, 150));
+        chatMessagesLoaded.add(String(streamerId));
+        try {
+          if (eventType === "channel.chat.message") await persistTwitchChatMessage(streamerId, list[0]);
+          else if (eventType === "channel.chat.message_delete") {
+            const target = list.find(item => item.id === event.message_id);
+            if (target) await persistTwitchChatMessage(streamerId, target);
+          } else if (eventType === "channel.chat.clear_user_messages") {
+            await ensureTwitchChatTable();
+            await pool.query("UPDATE twitch_chat_messages SET kind='deleted', updated_at=NOW() WHERE streamer_id=$1 AND name=$2 AND kind='message'", [String(streamerId), String(event.target_user_name || "")]);
+          } else {
+            await ensureTwitchChatTable();
+            await pool.query("UPDATE twitch_chat_messages SET kind='deleted', updated_at=NOW() WHERE streamer_id=$1 AND kind='message'", [String(streamerId)]);
+          }
+          if (eventType === "channel.chat.message_delete" && !list.some(item => item.id === event.message_id)) {
+            const moderation = list[0];
+            if (moderation) await persistTwitchChatMessage(streamerId, moderation);
+          }
+          if (eventType === "channel.chat.clear_user_messages" || eventType === "channel.chat.clear") {
+            const moderation = list[0];
+            if (moderation) await persistTwitchChatMessage(streamerId, moderation);
+          }
+        } catch (error) {
+          console.error("Could not persist Twitch chat message:", String(error?.message || error).slice(0, 200));
+        }
       } else if (type === "session_reconnect") {
         state.phase = "reconnecting";
         state.reconnectUrl = packet.payload?.session?.reconnect_url;
@@ -1492,6 +1554,19 @@ const server = http.createServer(async (req, res) => {
     if (!session) return sendJson(res, 401, { ok: false, error: "Not connected" });
     try { await startChatConnection(session.sub, session.twitchUserId); } catch (error) {
       console.error("Could not start Twitch chat connection", error);
+    }
+    if (pool && !chatMessagesLoaded.has(String(session.sub))) {
+      try {
+        await ensureTwitchChatTable();
+        const saved = await pool.query(
+          "SELECT message_id AS id, kind, name, color, message, event_time AS time FROM twitch_chat_messages WHERE streamer_id=$1 ORDER BY event_time DESC LIMIT 150",
+          [String(session.sub)]
+        );
+        chatMessages.set(session.sub, saved.rows.map(row => ({ ...row, time: row.time ? new Date(row.time).toISOString() : "" })));
+        chatMessagesLoaded.add(String(session.sub));
+      } catch (error) {
+        console.error("Could not load saved Twitch chat:", String(error?.message || error).slice(0, 200));
+      }
     }
     return sendJson(res, 200, {
       ok: true,
