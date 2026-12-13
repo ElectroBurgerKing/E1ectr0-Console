@@ -39,7 +39,7 @@ export default function App() {
   const [overlayDemo, setOverlayDemo] = useState("donation");
   const [donations, setDonations] = useState(initialDonations);
   const [chat, setChat] = useState(initialChat);
-  const [sound, setSound] = useState(true);
+  const [sound, setSound] = useState(() => localStorage.getItem("e1ectr0_sound") !== "false");
   const [chatAlerts, setChatAlerts] = useState(true);
   const [chatSound, setChatSound] = useState(() => localStorage.getItem("e1ectr0_chat_sound") || "arcade");
   const [donationSound, setDonationSound] = useState(() => localStorage.getItem("e1ectr0_donation_sound") || "bright");
@@ -54,10 +54,12 @@ export default function App() {
   const [chatNotification, setChatNotification] = useState(null);
   const [toast, setToast] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [theme, setTheme] = useState("neon");
+  const [theme, setTheme] = useState(() => localStorage.getItem("e1ectr0_theme") || "neon");
   const [accent, setAccent] = useState(() => localStorage.getItem("e1ectr0_accent") || "#9b72ff");
   const [wallpaper, setWallpaper] = useState(() => localStorage.getItem("e1ectr0_wallpaper") || "");
   const [motion, setMotion] = useState(() => localStorage.getItem("e1ectr0_motion") !== "false");
+  useEffect(() => { try { localStorage.setItem("e1ectr0_overlay_config", JSON.stringify(overlayConfig)); } catch {} }, [overlayConfig]);
+  useEffect(() => { try { localStorage.setItem("e1ectr0_theme", theme); localStorage.setItem("e1ectr0_sound", String(sound)); } catch {} }, [theme, sound]);
   useEffect(() => {
     try { if (wallpaper) localStorage.setItem("e1ectr0_wallpaper", wallpaper); else localStorage.removeItem("e1ectr0_wallpaper"); } catch {}
     document.documentElement.style.setProperty("--user-wallpaper", wallpaper ? `url("${wallpaper}")` : "none");
@@ -174,8 +176,10 @@ export default function App() {
         if (!response.ok) throw new Error("load_failed");
         const data = await response.json();
         if (!cancelled && data.ok) {
-          setTheme(["minimal", "forest", "winter", "cyberpunk", "tactical", "battle", "sunset"].includes(data.theme) ? data.theme : "neon");
-          setSound(data.sound !== false);
+          const savedTheme = localStorage.getItem("e1ectr0_theme");
+          const savedSound = localStorage.getItem("e1ectr0_sound");
+          if (savedTheme === null) setTheme(["minimal", "forest", "winter", "cyberpunk", "tactical", "battle", "sunset"].includes(data.theme) ? data.theme : "neon");
+          if (savedSound === null) setSound(data.sound !== false);
         }
       } catch {
         if (!cancelled) notify("Не удалось загрузить настройки с сервера");
