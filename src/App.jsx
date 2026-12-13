@@ -768,6 +768,39 @@ function Chat({chat, onTest, onSend, sending, connected}) {
     return matches && (!query || String(m.name + " " + m.message).toLowerCase().includes(query));
   });
   const count = kind => chat.filter(m => (m.kind || "message") === kind).length;
+  function exportHistory(format) {
+    const rows = messages.map(m => ({
+      time: m.time || "",
+      author: m.name || "",
+      type: m.kind || "message",
+      message: m.message || ""
+    }));
+    const stamp = new Date().toISOString().slice(0, 10);
+    let blob;
+    let filename;
+    if (format === "json") {
+      blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), count: rows.length, messages: rows }, null, 2)], { type: "application/json;charset=utf-8" });
+      filename = `e1ectr0-chat-${stamp}.json`;
+    } else {
+      const safe = value => {
+        const text = String(value ?? "");
+        const protectedText = /^[=+@\\-\\t\\r]/.test(text) ? "'" + text : text;
+        return '"' + protectedText.replace(/"/g, '""') + '"';
+      };
+      const csv = [["Время","Автор","Тип","Сообщение"], ...rows.map(row => [row.time,row.author,row.type,row.message])]
+        .map(row => row.map(safe).join(";")).join("\\r\\n");
+      blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+      filename = `e1ectr0-chat-${stamp}.csv`;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
   async function submit(event) {
     event.preventDefault();
     const text = draft.trim();
@@ -792,12 +825,16 @@ function Chat({chat, onTest, onSend, sending, connected}) {
         {[[ "all","Все" ],[ "message","Сообщения" ],[ "deleted","Удалённые" ],[ "moderation","Модерация" ]].map(([value,label])=><button type="button" key={value} className={filter===value?"selected":""} onClick={()=>setFilter(value)}>{label}</button>)}
       </div>
       <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Поиск по автору или тексту…"/>
+      <div className="chat-export-actions">
+        <button type="button" className="secondary-button small" onClick={()=>exportHistory("csv")} disabled={!messages.length}>Экспорт CSV</button>
+        <button type="button" className="secondary-button small" onClick={()=>exportHistory("json")} disabled={!messages.length}>Экспорт JSON</button>
+      </div>
     </div>
     <div className="chat-feed">{messages.length ? messages.map((m,i)=><div className={"chat-bubble " + ((m.kind==="deleted"||m.kind==="moderation")?"chat-removed":"")} key={m.id || i}>
       <div className="chat-message-head"><strong style={{color:m.color}}>{m.name}</strong><span className={"chat-kind "+(m.kind||"message")}>{m.kind==="deleted"?"УДАЛЕНО":m.kind==="moderation"?"МОДЕРАЦИЯ":"СООБЩЕНИЕ"}</span><time>{m.time ? new Date(m.time).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}) : ""}</time></div>
       <span>{m.message}</span><small>{m.kind==="deleted"?"Сообщение удалено в Twitch":m.kind==="moderation"?"Событие модерации Twitch":"Получено из Twitch"}</small>
     </div>) : <div className="empty-state">По этому фильтру сообщений пока нет.</div>}</div>
-    <p className="safe-note">История сообщений пока ограничена текущей серверной сессией. Отправка использует разрешение Twitch user:write:chat.</p>
+    <p className="safe-note">Экспорт сохраняет сообщения, которые сейчас загружены и проходят выбранный фильтр. Долговременное хранение истории потребует обновления API.</p>
   </section>;
 }
 
