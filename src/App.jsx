@@ -41,6 +41,7 @@ export default function App() {
   const [chat, setChat] = useState(initialChat);
   const [sound, setSound] = useState(() => localStorage.getItem("e1ectr0_sound") !== "false");
   const [chatAlerts, setChatAlerts] = useState(true);
+  const [donationAlertsEnabled, setDonationAlertsEnabled] = useState(() => localStorage.getItem("e1ectr0_donation_alerts") !== "false");
   const [chatSound, setChatSound] = useState(() => localStorage.getItem("e1ectr0_chat_sound") || "arcade");
   const [donationSound, setDonationSound] = useState(() => localStorage.getItem("e1ectr0_donation_sound") || "bright");
   const [soundVolume, setSoundVolume] = useState(() => Number(localStorage.getItem("e1ectr0_sound_volume") || "65"));
@@ -160,6 +161,10 @@ export default function App() {
     reader.onerror = () => notify("Не удалось прочитать аудиофайл.");
     reader.readAsDataURL(file);
   }
+
+  useEffect(() => {
+    localStorage.setItem("e1ectr0_donation_alerts", String(donationAlertsEnabled));
+  }, [donationAlertsEnabled]);
 
   useEffect(() => {
     localStorage.setItem("e1ectr0_chat_sound", chatSound);
@@ -381,8 +386,10 @@ export default function App() {
             if (recent.length) {
               const newest = recent[0];
               const mappedNewest = mapDonation(newest);
-              setDonationNotification({ name: mappedNewest.name, amount: mappedNewest.amount, message: mappedNewest.message });
-              window.setTimeout(() => setDonationNotification(null), 6500);
+              if (donationAlertsEnabled) {
+                setDonationNotification({ name: mappedNewest.name, amount: mappedNewest.amount, message: mappedNewest.message });
+                window.setTimeout(() => setDonationNotification(null), 6500);
+              }
               if (sound) playAlertSound(donationSound);
             }
           }
@@ -395,8 +402,10 @@ export default function App() {
             const mapped = fresh.map(mapDonation);
             setDonations(previous => [...mapped, ...previous.filter(item => !mapped.some(next => String(next.id) === String(item.id)))].slice(0, 50));
             const newest = fresh[0];
-            setDonationNotification({ name: newest.name || "Анонимный зритель", amount: `${newest.amount} ${newest.currency === "RUB" ? "₽" : newest.currency}`, message: newest.message || "" });
-            window.setTimeout(() => setDonationNotification(null), 6500);
+            if (donationAlertsEnabled) {
+              setDonationNotification({ name: newest.name || "Анонимный зритель", amount: `${newest.amount} ${newest.currency === "RUB" ? "₽" : newest.currency}`, message: newest.message || "" });
+              window.setTimeout(() => setDonationNotification(null), 6500);
+            }
             if (sound) playAlertSound(donationSound);
           }
           lastDonationId.current = incoming[0]?.id || lastDonationId.current;
@@ -408,7 +417,7 @@ export default function App() {
     loadDonations();
     const timer = window.setInterval(loadDonations, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [donationalertsStatus.connected, sound, donationSound]);
+  }, [donationalertsStatus.connected, sound, donationSound, donationAlertsEnabled]);
 
   useEffect(() => {
     if (!settingsReady) return;
@@ -504,7 +513,7 @@ export default function App() {
           {page === "overview" && <Overview donations={donations} chat={chat} twitchStatus={twitchStatus} donationalertsStatus={donationalertsStatus} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/> }
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
           {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
-          {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
+          {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} donationAlertsEnabled={donationAlertsEnabled} setDonationAlertsEnabled={setDonationAlertsEnabled} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
           {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} wallpaper={wallpaper} setWallpaper={setWallpaper} motion={motion} setMotion={setMotion} overlayConfig={overlayConfig} setOverlayConfig={setOverlayConfig} deviceId={getDeviceId()} twitchConnected={twitchStatus.connected} twitchLogin={twitchStatus.user?.login}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
           {page === "updates" && <UpdatesPage/>}
@@ -714,12 +723,12 @@ function Chat({chat, onTest}) {
   </section>;
 }
 
-function Alerts({sound, setSound, onTestSound, chatAlerts, setChatAlerts, chatSound, setChatSound, donationSound, setDonationSound, soundVolume, setSoundVolume, customSound, onUploadSound, onRemoveSound, onTest}) {
+function Alerts({sound, setSound, onTestSound, chatAlerts, setChatAlerts, donationAlertsEnabled, setDonationAlertsEnabled, chatSound, setChatSound, donationSound, setDonationSound, soundVolume, setSoundVolume, customSound, onUploadSound, onRemoveSound, onTest}) {
   const soundOptions = [{value:"arcade",label:"Arcade — игровой сигнал"},{value:"bright",label:"Bright — яркий двойной сигнал"},{value:"pulse",label:"Pulse — электронный пульс"},{value:"retro",label:"Retro — 8-bit"},{value:"soft",label:"Soft — мягкий сигнал"},...(customSound?[{value:"custom",label:"Мой звук — "+customSound.name}]:[])];
   return <div className="two-columns">
     <section className="panel"><div className="panel-heading"><div><h2>Настройки уведомлений</h2><p>Управление событиями</p></div><Bell size={20} className="heading-icon"/></div>
       <label className="toggle-row"><span><b>Звук уведомлений</b><small>Воспроизводить звук при новом событии</small></span><input type="checkbox" checked={sound} onChange={e=>setSound(e.target.checked)}/></label>
-      <label className="toggle-row"><span><b>Уведомления о донатах</b><small>Показывать новые поступления</small></span><input type="checkbox" defaultChecked/></label>
+      <label className="toggle-row"><span><b>Уведомления о донатах</b><small>Показывать новые поступления</small></span><input type="checkbox" checked={donationAlertsEnabled} onChange={e=>setDonationAlertsEnabled(e.target.checked)}/></label>
       <label className="toggle-row"><span><b>Сообщения чата</b><small>Показывать новые сообщения</small></span><input type="checkbox" checked={chatAlerts} onChange={e=>setChatAlerts(e.target.checked)}/></label>
       <div className="sound-studio">
         <div className="sound-studio-title"><Volume2 size={17}/><div><b>Звуковая студия</b><small>Выбери сигнал для каждого события</small></div></div>
