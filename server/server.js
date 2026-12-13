@@ -1351,9 +1351,12 @@ const server = http.createServer(async (req, res) => {
     );
     const session = readSession(req);
     if (!session) return sendJson(res, 200, { ok: true, connected: false, configured });
-    try { await startChatConnection(session.sub, session.twitchUserId); } catch (error) {
+    // EventSub connection is long-lived and may take several seconds to complete.
+    // Start it in the background so the dashboard can receive the stream status
+    // without waiting for the WebSocket handshake.
+    void startChatConnection(session.sub, session.twitchUserId).catch(error => {
       console.error("Could not start Twitch chat connection", error);
-    }
+    });
     let stream = { isLive: false, title: "", gameName: "", viewerCount: 0, startedAt: null, error: null };
     try {
       const accessToken = await getTwitchAccessToken(session.sub);
