@@ -1437,6 +1437,56 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === "POST" && pathname === "/api/twitch/chat/send") {
+    const session = readSession(req);
+    if (!session) return sendJson(res, 401, { ok: false, error: "Сначала подключи Twitch." });
+    let body;
+    try { body = await readJsonBody(req, 4096); }
+    catch (error) {
+      return sendJson(res, 400, { ok: false, error: error.message === "Payload too large" ? "Сообщение слишком большое." : "Некорректный запрос." });
+    }
+    const message = String(body.message || "").trim();
+    if (!message || message.length > 500) {
+      return sendJson(res, 400, { ok: false, error: "Сообщение должно содержать от 1 до 500 символов." });
+    }
+    if (!process.env.TWITCH_CLIENT_ID || !pool) {
+      return sendJson(res, 503, { ok: false, error: "Отправка чата сейчас не настроена." });
+    }
+    try {
+      const accessToken = await getTwitchAccessToken(session.sub);
+      const response = await fetch("https://api.twitch.tv/helix/chat/messages", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + accessToken,
+          "Client-Id": process.env.TWITCH_CLIENT_ID,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          broadcaster_id: session.twitchUserId,
+          sender_id: session.twitchUserId,
+          message
+        }),
+        signal: AbortSignal.timeout(12000)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error("Twitch chat send failed:", response.status, JSON.stringify(result).slice(0, 300));
+        return sendJson(res, response.status === 401 || response.status === 403 ? 403 : 502, {
+          ok: false,
+          error: response.status === 401 || response.status === 403
+            ? "Twitch не разрешил отправку. Переподключи аккаунт и подтверди разрешение на отправку сообщений."
+            : "Twitch не принял сообщение. Попробуй ещё раз."
+        });
+      }
+      const sent = Array.isArray(result.data) ? result.data[0] : null;
+      if (!sent?.is_sent) return sendJson(res, 502, { ok: false, error: sent?.drop_reason?.message || "Twitch не подтвердил отправку сообщения." });
+      return sendJson(res, 200, { ok: true, message: sent });
+    } catch (error) {
+      console.error("Could not send Twitch chat message:", String(error?.message || error).slice(0, 250));
+      return sendJson(res, 503, { ok: false, error: "Не удалось связаться с Twitch. Проверь подключение и повтори попытку." });
+    }
+  }
+
   if (req.method === "GET" && pathname === "/api/twitch/messages") {
     const session = readSession(req);
     if (!session) return sendJson(res, 401, { ok: false, error: "Not connected" });
