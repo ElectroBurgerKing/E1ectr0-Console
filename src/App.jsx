@@ -40,6 +40,9 @@ const nav = [
 export default function App() {
   const [page, setPage] = useState("overview");
   const [workspaceMode, setWorkspaceMode] = useState(() => localStorage.getItem("e1ectr0_workspace_mode") || "studio");
+  const [designEdition, setDesignEdition] = useState(() => localStorage.getItem("e1ectr0_design_edition") || "gaming");
+  useEffect(() => { localStorage.setItem("e1ectr0_design_edition", designEdition); }, [designEdition]);
+  const [chatSending, setChatSending] = useState(false);
   const [guestPreview, setGuestPreview] = useState(false);
   useEffect(() => { localStorage.setItem("e1ectr0_workspace_mode", workspaceMode); }, [workspaceMode]);
   const [overlayConfig, setOverlayConfig] = useState(() => { try { return { ...{template:"neon", position:"bottom-right", scale:100, duration:6, accent:"#a78bfa", donations:true, chat:true, showAmount:true, showMessage:true, showChatName:true}, ...JSON.parse(localStorage.getItem("e1ectr0_overlay_config") || "{}") }; } catch { return {template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true,showAmount:true,showMessage:true,showChatName:true}; } });
@@ -465,6 +468,20 @@ export default function App() {
     }
   }
 
+  async function sendChatMessage(message) {
+    const text = String(message || "").trim();
+    if (!text || chatSending) return;
+    if (!twitchStatus.connected) return notify("Подключи Twitch, чтобы писать в чат.");
+    setChatSending(true);
+    try {
+      const response = await fetch(`${API_URL}/api/twitch/chat/send`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || `Не удалось отправить сообщение (HTTP ${response.status})`);
+      notify("Сообщение отправлено в Twitch-чат");
+    } catch (error) { notify(error.message || "Ошибка отправки сообщения"); }
+    finally { setChatSending(false); }
+  }
+
   function addTestChat() {
     setChat(prev => [{name:"ConsoleViewer", color:"#a78bfa", message:"Привет! Проверка чата 👋"}, ...prev]);
     notify("Добавлено тестовое сообщение");
@@ -505,7 +522,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app ${theme} layout-${workspaceMode} ${wallpaper ? "has-wallpaper" : ""} ${motion ? "" : "motion-off"}`} style={{"--user-accent":accent}}>
+    <div className={`app ${theme} edition-${designEdition} layout-${workspaceMode} ${wallpaper ? "has-wallpaper" : ""} ${motion ? "" : "motion-off"}`} style={{"--user-accent":accent}}>
       {theme === "winter" && <div className="snowfall" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>}
       <aside className={`sidebar ${mobileMenu ? "open" : ""}`}>
         <div className="brand">
@@ -534,10 +551,10 @@ export default function App() {
           <button className="menu-button" onClick={() => setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button>
           <div className="breadcrumb"><span>Рабочее пространство</span><b>/</b><strong>{current?.[1]}</strong></div>
           <div className="top-right">
-            <div className="workspace-switch" aria-label="Вариант интерфейса">
-              <button className={workspaceMode === "compact" ? "selected" : ""} onClick={() => setWorkspaceMode("compact")} title="Компактный интерфейс">Компакт</button>
-              <button className={workspaceMode === "studio" ? "selected" : ""} onClick={() => setWorkspaceMode("studio")} title="Студия">Студия</button>
-              <button className={workspaceMode === "focus" ? "selected" : ""} onClick={() => setWorkspaceMode("focus")} title="Минималистичный интерфейс">Фокус</button>
+            <div className="workspace-switch edition-switch" aria-label="Три варианта оформления">
+              <button className={designEdition === "gaming" ? "selected" : ""} onClick={() => setDesignEdition("gaming")} title="Игровое оформление">Gaming</button>
+              <button className={designEdition === "pro" ? "selected" : ""} onClick={() => setDesignEdition("pro")} title="Профессиональное оформление">Pro</button>
+              <button className={designEdition === "minimal" ? "selected" : ""} onClick={() => setDesignEdition("minimal")} title="Минималистичное оформление">Minimal</button>
             </div>
             {!twitchStatus.connected && <button className="guest-login-button" onClick={connectTwitch}>Войти через Twitch</button>}
             <span className="status-pill"><i/> {twitchStatus.connected ? "АККАУНТ" : "ДЕМО"}</span>
@@ -559,7 +576,7 @@ export default function App() {
           {page === "analytics" && <AnalyticsPage data={analyticsData} loading={analyticsLoading} error={analyticsError} hours={analyticsHours} setHours={setAnalyticsHours} connected={twitchStatus.connected}/>}
           {page === "overview" && <Overview donations={donations} chat={chat} twitchStatus={twitchStatus} donationalertsStatus={donationalertsStatus} onDonation={addTestDonation} onChat={addTestChat} sound={sound} setSound={setSound} setPage={setPage}/> }
           {page === "donations" && <Donations donations={donations} onTest={addTestDonation}/>}
-          {page === "chat" && <Chat chat={chat} onTest={addTestChat}/>}
+          {page === "chat" && <Chat chat={chat} onTest={addTestChat} onSend={sendChatMessage} sending={chatSending} connected={twitchStatus.connected}/>}
           {page === "alerts" && <Alerts sound={sound} setSound={setSound} onTestSound={testAlertSound} chatAlerts={chatAlerts} setChatAlerts={setChatAlerts} donationAlertsEnabled={donationAlertsEnabled} setDonationAlertsEnabled={setDonationAlertsEnabled} chatSound={chatSound} setChatSound={setChatSound} donationSound={donationSound} setDonationSound={setDonationSound} soundVolume={soundVolume} setSoundVolume={setSoundVolume} customSound={customSound} onUploadSound={importCustomSound} onRemoveSound={()=>{localStorage.removeItem("e1ectr0_custom_sound");setCustomSound(null);if(chatSound==="custom")setChatSound("arcade");if(donationSound==="custom")setDonationSound("bright");}} onTest={addTestDonation}/>}
           {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} wallpaper={wallpaper} setWallpaper={setWallpaper} motion={motion} setMotion={setMotion} overlayConfig={overlayConfig} setOverlayConfig={setOverlayConfig} deviceId={getDeviceId()} twitchConnected={twitchStatus.connected} twitchLogin={twitchStatus.user?.login}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
@@ -739,9 +756,10 @@ function Donations({donations, onTest}) {
   </section>;
 }
 
-function Chat({chat, onTest}) {
+function Chat({chat, onTest, onSend, sending, connected}) {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState("");
   const messages = chat.filter(m => {
     const kind = m.kind || "message";
     const matches = filter === "all" || (filter === "deleted" ? kind === "deleted" || kind === "moderation" : kind === filter);
@@ -749,16 +767,28 @@ function Chat({chat, onTest}) {
     return matches && (!query || String(m.name + " " + m.message).toLowerCase().includes(query));
   });
   const count = kind => chat.filter(m => (m.kind || "message") === kind).length;
+  async function submit(event) {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || sending) return;
+    await onSend(text);
+    setDraft("");
+  }
   return <section className="panel full-panel chat-manager">
-    <div className="panel-heading"><div><h2>Центр сообщений</h2><p>Чат Twitch, удалённые сообщения и события модерации</p></div><button className="primary-button small" onClick={onTest}>+ Тестовое сообщение</button></div>
+    <div className="panel-heading"><div><h2>Центр сообщений</h2><p>Читай и отправляй сообщения прямо из E1ectr0 Console</p></div><button className="primary-button small" onClick={onTest}>+ Тестовое сообщение</button></div>
     <div className="chat-manager-stats">
       <div><b>{count("message")}</b><span>Сообщений</span></div>
       <div><b>{count("deleted")}</b><span>Удалено</span></div>
       <div><b>{count("moderation")}</b><span>Модерация</span></div>
     </div>
+    <form className="chat-composer" onSubmit={submit}>
+      <div className="chat-composer-heading"><span className={connected ? "chat-online" : "chat-offline"}/><b>{connected ? "Отправка в Twitch-чат" : "Сначала подключи Twitch"}</b><small>{draft.length}/500</small></div>
+      <textarea value={draft} onChange={event=>setDraft(event.target.value.slice(0,500))} maxLength={500} rows={2} placeholder={connected ? "Напиши сообщение зрителям…" : "Авторизуй Twitch, чтобы писать в чат."} disabled={!connected || sending}/>
+      <div className="chat-composer-footer"><small>Сообщение отправится от имени подключённого Twitch-аккаунта.</small><button className="primary-button small" type="submit" disabled={!connected || !draft.trim() || sending}><Send size={14}/>{sending ? "Отправляем…" : "Отправить"}</button></div>
+    </form>
     <div className="chat-toolbar">
       <div className="chat-filters">
-        {[["all","Все"],["message","Сообщения"],["deleted","Удалённые"],["moderation","Модерация"]].map(([value,label])=><button key={value} className={filter===value?"selected":""} onClick={()=>setFilter(value)}>{label}</button>)}
+        {[[ "all","Все" ],[ "message","Сообщения" ],[ "deleted","Удалённые" ],[ "moderation","Модерация" ]].map(([value,label])=><button type="button" key={value} className={filter===value?"selected":""} onClick={()=>setFilter(value)}>{label}</button>)}
       </div>
       <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Поиск по автору или тексту…"/>
     </div>
@@ -766,7 +796,7 @@ function Chat({chat, onTest}) {
       <div className="chat-message-head"><strong style={{color:m.color}}>{m.name}</strong><span className={"chat-kind "+(m.kind||"message")}>{m.kind==="deleted"?"УДАЛЕНО":m.kind==="moderation"?"МОДЕРАЦИЯ":"СООБЩЕНИЕ"}</span><time>{m.time ? new Date(m.time).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}) : ""}</time></div>
       <span>{m.message}</span><small>{m.kind==="deleted"?"Сообщение удалено в Twitch":m.kind==="moderation"?"Событие модерации Twitch":"Получено из Twitch"}</small>
     </div>) : <div className="empty-state">По этому фильтру сообщений пока нет.</div>}</div>
-    <p className="safe-note">История хранится в памяти текущего серверного процесса. Для получения удалений Twitch потребуется повторно авторизовать аккаунт с новым разрешением.</p>
+    <p className="safe-note">История сообщений пока ограничена текущей серверной сессией. Отправка использует разрешение Twitch user:write:chat.</p>
   </section>;
 }
 
