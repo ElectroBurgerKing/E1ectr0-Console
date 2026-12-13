@@ -550,3 +550,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--user-accent);ou
   .chat-composer-footer{align-items:flex-start;flex-direction:column}
   .chat-composer-footer button{width:100%;justify-content:center}
 }
+
+@media(max-width:650px){
+  .top-right{width:100%;margin-left:0;justify-content:space-between}
+  .edition-switch{width:100%;flex:1 0 100%;order:10}
+  .edition-switch button{min-width:0}
+}
