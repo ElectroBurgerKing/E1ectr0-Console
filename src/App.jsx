@@ -478,7 +478,8 @@ export default function App() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || `Не удалось отправить сообщение (HTTP ${response.status})`);
       notify("Сообщение отправлено в Twitch-чат");
-    } catch (error) { notify(error.message || "Ошибка отправки сообщения"); }
+      return true;
+    } catch (error) { notify(error.message || "Ошибка отправки сообщения"); return false; }
     finally { setChatSending(false); }
   }
 
@@ -771,8 +772,8 @@ function Chat({chat, onTest, onSend, sending, connected}) {
     event.preventDefault();
     const text = draft.trim();
     if (!text || sending) return;
-    await onSend(text);
-    setDraft("");
+    const sent = await onSend(text);
+    if (sent) setDraft("");
   }
   return <section className="panel full-panel chat-manager">
     <div className="panel-heading"><div><h2>Центр сообщений</h2><p>Читай и отправляй сообщения прямо из E1ectr0 Console</p></div><button className="primary-button small" onClick={onTest}>+ Тестовое сообщение</button></div>
