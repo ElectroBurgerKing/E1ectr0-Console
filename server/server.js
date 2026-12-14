@@ -22,7 +22,6 @@ for (const envPath of [resolve(process.cwd(), ".env"), "/home/container/.env"]) 
       if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
       process.env[match[1]] = value;
     }
-    break;
   } catch (error) {
     if (error?.code !== "ENOENT") console.error("Could not read server .env file:", error?.code || "read_error");
   }
