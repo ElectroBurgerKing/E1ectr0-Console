@@ -9,7 +9,7 @@ import {
 } from "node:crypto";
 
 const { Pool } = pg;
-const PORT = Number(process.env.PORT || 16207);
+const PORT = 16207;
 const FRONTEND_ORIGIN = "https://e1ectr0-console.layero.app";
 const SESSION_COOKIE = "e1ectr0_twitch_session";
 const STATE_COOKIE = "e1ectr0_twitch_state";
