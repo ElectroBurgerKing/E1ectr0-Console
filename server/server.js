@@ -1188,7 +1188,7 @@ const server = http.createServer(async (req, res) => {
           UPDATE partner_applications SET status=$2, updated_at=NOW()
           WHERE id=$1
           RETURNING id, status
-[applicationId, body.status]);
+        `, [applicationId, body.status]);
         if (!updated.rowCount) return sendJson(res, 404, { ok: false, error: "Заявка не найдена." });
         return sendJson(res, 200, { ok: true, application: updated.rows[0] });
       }
