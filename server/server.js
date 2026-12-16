@@ -1139,7 +1139,7 @@ const server = http.createServer(async (req, res) => {
       const audienceSize = Number(body.audienceSize);
       const message = typeof body.message === "string" ? body.message.trim() : "";
       if (name.length < 2 || name.length > 100 ||
-          !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
+          email.split("@").length !== 2 || !email.includes(".") || email.length > 254 ||
           !channelUrl.startsWith("https://") || channelUrl.length > 500 ||
           !["twitch", "youtube", "other"].includes(platform) ||
           !Number.isSafeInteger(audienceSize) || audienceSize < 0 || audienceSize > 100000000 ||
