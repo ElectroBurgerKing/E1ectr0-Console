@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 
 const API_URL = "https://e1ectr0-console-api.layero.app";
+const PARTNER_API_URL = "https://e1ectr0-console.wispbyte.app";
 
 function getDeviceId() {
   const key = "e1ectr0_device_id";
@@ -34,7 +35,8 @@ const nav = [
   ["overlays", "Оверлеи", Sparkles],
   ["appearance", "Оформление", Palette],
   ["settings", "Настройки", Settings],
-  ["updates", "Что нового", Newspaper]
+  ["updates", "Что нового", Newspaper],
+  ["partner", "Партнёрство", Users]
 ];
 
 export default function App() {
@@ -582,6 +584,7 @@ export default function App() {
           {page === "overlays" && <OverlayStudio config={overlayConfig} setConfig={setOverlayConfig} demo={overlayDemo} setDemo={setOverlayDemo} chat={chat} donations={donations} onNotify={notify}/> }\n          {page === "appearance" && <Appearance theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} wallpaper={wallpaper} setWallpaper={setWallpaper} motion={motion} setMotion={setMotion} overlayConfig={overlayConfig} setOverlayConfig={setOverlayConfig} deviceId={getDeviceId()} twitchConnected={twitchStatus.connected} twitchLogin={twitchStatus.user?.login}/>}
           {page === "settings" && <SettingsPage notify={notify} twitchStatus={twitchStatus} twitchLoading={twitchLoading} onConnectTwitch={connectTwitch} donationalertsStatus={donationalertsStatus} donationalertsLoading={donationalertsLoading} donationalertsEventsStatus={donationalertsEventsStatus} onConnectDonationAlerts={connectDonationAlerts}/>}
           {page === "updates" && <UpdatesPage/>}
+          {page === "partner" && <PartnerApplicationPage/>}
           <footer>© 2026 E1ectr0 Console <span>Создано для консольных стримеров</span></footer>
         </div>
       </main>
@@ -610,7 +613,8 @@ function pageDescription(page) {
     appearance:"Выбери внешний вид своей панели.",
     settings:"Подключения и параметры проекта.",
     updates:"История новых функций и улучшений E1ectr0 Console.",
-    analytics:"Статистика зрителей и динамика аудитории твоих эфиров."
+    analytics:"Статистика зрителей и динамика аудитории твоих эфиров.",
+    partner:"Подай заявку, чтобы стать партнёром E1ectr0 Console."
   })[page];
 }
 
@@ -1090,5 +1094,76 @@ function UpdatesPage() {
     <div className="updates-hero"><span className="eyebrow"><Sparkles size={13}/> PRODUCT JOURNAL</span><h2>Каждое обновление — шаг вперёд.</h2><p>Следи за развитием E1ectr0 Console и новыми инструментами для авторов трансляций.</p><span className="updates-current">ТЕКУЩАЯ ВЕРСИЯ · 0.7.0</span></div>
     <div className="panel-heading"><div><h2>История обновлений</h2><p>Изменения платформы по версиям</p></div><Newspaper size={20} className="heading-icon"/></div>
     {updates.map((u,i)=><article className={`update-entry ${i===0?"latest-update":""}`} key={u.version}><div className="update-meta"><span>ВЕРСИЯ {u.version}</span><small>{u.date}</small></div><h3>{u.title}</h3><ul>{u.items.map(item=><li key={item}>{item}</li>)}</ul></article>)}
+  </section>;
+}
+
+
+function PartnerApplicationPage() {
+  const [form, setForm] = useState({ name: "", email: "", channelUrl: "", platform: "twitch", audienceSize: "0", message: "" });
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState(null);
+
+  function update(field, value) {
+    setForm(previous => ({ ...previous, [field]: value }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setSubmitted(null);
+    setSending(true);
+    try {
+      const response = await fetch(`${PARTNER_API_URL}/api/partner/applications`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          channelUrl: form.channelUrl.trim(),
+          platform: form.platform,
+          audienceSize: Number(form.audienceSize || 0),
+          message: form.message.trim()
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || `Ошибка сервера: HTTP ${response.status}`);
+      setSubmitted(data.application || { id: "—" });
+      setForm({ name: "", email: "", channelUrl: "", platform: "twitch", audienceSize: "0", message: "" });
+    } catch (err) {
+      setError(err.message || "Не удалось отправить заявку. Попробуй позже.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return <section className="partner-page">
+    <div className="partner-hero">
+      <div className="partner-hero-icon"><Users size={25}/></div>
+      <div>
+        <span className="eyebrow">E1ECTR0 CONSOLE · CREATOR PROGRAM</span>
+        <h2>Стань партнёром E1ectr0 Console</h2>
+        <p>Расскажи о своём канале и о том, как ты используешь инструменты для стримов. Команда рассмотрит заявку и свяжется с тобой по указанной почте.</p>
+      </div>
+    </div>
+    {submitted ? <div className="partner-success">
+      <CheckCircle2 size={30}/>
+      <h3>Заявка отправлена!</h3>
+      <p>Мы сохранили её под номером <strong>#{submitted.id}</strong>. Спасибо за интерес к E1ectr0 Console.</p>
+      <button type="button" className="primary-button" onClick={() => setSubmitted(null)}>Отправить ещё одну заявку</button>
+    </div> : <form className="partner-form" onSubmit={submit}>
+      <div className="partner-form-heading"><div><h3>Заявка партнёра</h3><p>Заполни основные данные о своём канале.</p></div><span>ЗАПОЛНЕНИЕ · 2–3 МИН</span></div>
+      <div className="partner-fields">
+        <label>Имя или псевдоним<input required minLength={2} maxLength={100} value={form.name} onChange={e => update("name", e.target.value)} placeholder="Как к тебе обращаться"/></label>
+        <label>Контактная почта<input required type="email" maxLength={254} value={form.email} onChange={e => update("email", e.target.value)} placeholder="name@example.com"/></label>
+        <label>Платформа<select value={form.platform} onChange={e => update("platform", e.target.value)}><option value="twitch">Twitch</option><option value="youtube">YouTube</option><option value="other">Другая</option></select></label>
+        <label>Ссылка на канал<input required type="url" maxLength={500} value={form.channelUrl} onChange={e => update("channelUrl", e.target.value)} placeholder="https://..."/></label>
+        <label>Размер аудитории<input type="number" min="0" max="100000000" step="1" value={form.audienceSize} onChange={e => update("audienceSize", e.target.value)} /></label>
+        <label className="partner-message">Расскажи о своём канале<textarea maxLength={2000} rows={5} value={form.message} onChange={e => update("message", e.target.value)} placeholder="Какие игры или темы ты стримишь? Чем тебе интересен проект?"/></label>
+      </div>
+      <p className="partner-privacy">Не указывай пароли, коды подтверждения или секретные ключи. Для заявки они не нужны.</p>
+      {error && <p className="partner-error" role="alert">{error}</p>}
+      <div className="partner-submit"><span>Отправляя заявку, ты соглашаешься на связь по указанной почте.</span><button className="primary-button" type="submit" disabled={sending}>{sending ? "Отправляем…" : "Отправить заявку"} <Send size={16}/></button></div>
+    </form>}
   </section>;
 }
