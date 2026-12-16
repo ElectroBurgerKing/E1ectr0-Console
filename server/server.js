@@ -1610,7 +1610,7 @@ const server = http.createServer(async (req, res) => {
     const envFiles = candidates.map((path) => {
       try {
         const raw = readFileSync(path, "utf8");
-        return { path, readable: true, hasDatabaseUrlKey: /^\\s*(?:export\\s+)?DATABASE_URL\\s*=/m.test(raw) };
+        return { path, readable: true, hasDatabaseUrlKey: raw.split(/\\r?\\n/).some((line) => line.trimStart().startsWith("DATABASE_URL=") || line.trimStart().startsWith("export DATABASE_URL=")) };
       } catch {
         return { path, readable: false, hasDatabaseUrlKey: false };
       }
