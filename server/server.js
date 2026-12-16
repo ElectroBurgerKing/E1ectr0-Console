@@ -1605,6 +1605,23 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (req.method === "GET" && pathname === "/api/db/debug") {
+    const candidates = [resolve(process.cwd(), ".env"), "/home/container/.env"];
+    const envFiles = candidates.map((path) => {
+      try {
+        const raw = readFileSync(path, "utf8");
+        return { path, readable: true, hasDatabaseUrlKey: /^\\s*(?:export\\s+)?DATABASE_URL\\s*=/m.test(raw) };
+      } catch {
+        return { path, readable: false, hasDatabaseUrlKey: false };
+      }
+    });
+    return sendJson(res, 200, {
+      cwd: process.cwd(),
+      databaseUrlInProcess: Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim()),
+      envFiles
+    });
+  }
+
   if (req.method === "GET" && pathname === "/api/db/health") {
     if (!pool) return sendJson(res, 503, { ok: false, database: "not_configured" });
     try {
