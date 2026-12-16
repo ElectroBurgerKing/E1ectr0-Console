@@ -1140,7 +1140,7 @@ const server = http.createServer(async (req, res) => {
       const message = typeof body.message === "string" ? body.message.trim() : "";
       if (name.length < 2 || name.length > 100 ||
           !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
-          !/^https:\\/\\//i.test(channelUrl) || channelUrl.length > 500 ||
+          !channelUrl.startsWith("https://") || channelUrl.length > 500 ||
           !["twitch", "youtube", "other"].includes(platform) ||
           !Number.isSafeInteger(audienceSize) || audienceSize < 0 || audienceSize > 100000000 ||
           message.length > 2000) {
@@ -1178,8 +1178,8 @@ const server = http.createServer(async (req, res) => {
         `);
         return sendJson(res, 200, { ok: true, applications: result.rows });
       }
-      const match = pathname.match(/^\\/api\\/twitch\\/partner\\/applications\\/(\\d+)$/);
-      if (req.method === "PATCH" && match) {
+      const applicationId = pathname.startsWith("/api/twitch/partner/applications/") ? pathname.slice("/api/twitch/partner/applications/".length) : "";
+      if (req.method === "PATCH" && /^[0-9]+$/.test(applicationId)) {
         const body = await readJsonBody(req, 2048);
         if (!["new", "approved", "rejected"].includes(body.status)) {
           return sendJson(res, 400, { ok: false, error: "Недопустимый статус." });
@@ -1188,7 +1188,7 @@ const server = http.createServer(async (req, res) => {
           UPDATE partner_applications SET status=$2, updated_at=NOW()
           WHERE id=$1
           RETURNING id, status
-        `, [match[1], body.status]);
+[applicationId, body.status]);
         if (!updated.rowCount) return sendJson(res, 404, { ok: false, error: "Заявка не найдена." });
         return sendJson(res, 200, { ok: true, application: updated.rows[0] });
       }
