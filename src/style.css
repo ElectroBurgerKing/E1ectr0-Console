@@ -556,3 +556,32 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--user-accent);ou
   .edition-switch{width:100%;flex:1 0 100%;order:10}
   .edition-switch button{min-width:0}
 }
+
+
+/* Partner application */
+.partner-page{display:grid;gap:22px;max-width:980px;margin:0 auto}
+.partner-hero{display:flex;align-items:flex-start;gap:18px;padding:26px;border:1px solid var(--panel-border,rgba(255,255,255,.1));border-radius:20px;background:linear-gradient(135deg,rgba(128,91,255,.14),rgba(40,190,150,.07))}
+.partner-hero-icon{width:54px;height:54px;flex:0 0 54px;display:grid;place-items:center;border-radius:16px;background:rgba(151,115,255,.18);color:var(--user-accent,#a78bfa)}
+.partner-hero h2{margin:7px 0 9px;font-size:clamp(22px,3vw,30px);letter-spacing:-.7px}
+.partner-hero p{max-width:700px;margin:0;color:var(--muted,#a1a1aa);line-height:1.65}
+.partner-form,.partner-success{padding:26px;border:1px solid var(--panel-border,rgba(255,255,255,.1));border-radius:20px;background:var(--panel-bg,rgba(20,20,28,.8))}
+.partner-form-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
+.partner-form-heading h3,.partner-success h3{margin:0 0 6px;font-size:20px}
+.partner-form-heading p,.partner-success p{margin:0;color:var(--muted,#a1a1aa);line-height:1.55}
+.partner-form-heading>span{font-size:10px;letter-spacing:1px;color:var(--user-accent,#a78bfa);white-space:nowrap}
+.partner-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.partner-fields label{display:grid;gap:8px;font-size:13px;font-weight:600;color:var(--text,#eee)}
+.partner-fields input,.partner-fields select,.partner-fields textarea{width:100%;min-width:0;padding:12px 13px;border:1px solid var(--input-border,rgba(255,255,255,.13));border-radius:11px;background:var(--input-bg,rgba(255,255,255,.045));color:inherit;font:inherit;outline:none}
+.partner-fields input:focus,.partner-fields select:focus,.partner-fields textarea:focus{border-color:var(--user-accent,#a78bfa);box-shadow:0 0 0 3px rgba(151,115,255,.12)}
+.partner-fields select option{background:#20202a;color:#fff}
+.partner-fields textarea{resize:vertical;min-height:110px}
+.partner-message{grid-column:1/-1}
+.partner-privacy{margin:17px 0 0;color:var(--muted,#a1a1aa);font-size:12px;line-height:1.5}
+.partner-error{padding:11px 13px;border-radius:10px;background:rgba(239,68,68,.1);color:#ff8b8b;font-size:13px}
+.partner-submit{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:18px;padding-top:18px;border-top:1px solid rgba(255,255,255,.08)}
+.partner-submit>span{max-width:420px;color:var(--muted,#a1a1aa);font-size:11px;line-height:1.5}
+.partner-submit .primary-button,.partner-success .primary-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 17px;border:0;border-radius:11px;background:var(--user-accent,#9673ff);color:#fff;font-weight:700;cursor:pointer}
+.partner-submit .primary-button:disabled{opacity:.6;cursor:wait}
+.partner-success{display:grid;justify-items:start;gap:12px;border-color:rgba(70,200,140,.3)}
+.partner-success>svg{color:#55d49b}
+@media(max-width:650px){.partner-hero,.partner-form,.partner-success{padding:19px}.partner-fields{grid-template-columns:1fr}.partner-message{grid-column:auto}.partner-form-heading{flex-direction:column}.partner-submit{align-items:stretch;flex-direction:column}.partner-submit .primary-button{width:100%}}
