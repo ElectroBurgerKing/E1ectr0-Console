@@ -30,7 +30,10 @@ for (const envPath of [resolve(process.cwd(), ".env"), "/home/container/.env"]) 
 
 const { Pool } = pg;
 const PORT = 16207;
-const FRONTEND_ORIGIN = "https://e1ectr0-console.layero.app";
+const FRONTEND_ORIGINS = new Set([
+  "https://e1ectr0-console.layero.app",
+  "https://electroburgerking.github.io"
+]);
 const SESSION_COOKIE = "e1ectr0_twitch_session";
 const STATE_COOKIE = "e1ectr0_twitch_state";
 const DA_STATE_COOKIE = "e1ectr0_da_state";
@@ -1111,11 +1114,11 @@ async function readJsonBody(req, maxBytes = 8192) {
 
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
-  if (origin === FRONTEND_ORIGIN) {
-    res.setHeader("Access-Control-Allow-Origin", FRONTEND_ORIGIN);
+  if (origin && FRONTEND_ORIGINS.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Vary", "Origin");
-    res.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, PATCH, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   }
 
