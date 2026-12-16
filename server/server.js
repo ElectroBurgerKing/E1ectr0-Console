@@ -178,6 +178,32 @@ async function persistTwitchChatMessage(streamerId, item) {
 }
 
 const donationConnections = new Map();
+
+let partnerApplicationsTablePromise = null;
+async function ensurePartnerApplicationsTable() {
+  if (!pool) throw new Error("Database unavailable");
+  if (!partnerApplicationsTablePromise) {
+    partnerApplicationsTablePromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS partner_applications (
+        id BIGSERIAL PRIMARY KEY,
+        applicant_name VARCHAR(100) NOT NULL,
+        email VARCHAR(254) NOT NULL,
+        channel_url VARCHAR(500) NOT NULL,
+        platform VARCHAR(40) NOT NULL,
+        audience_size INTEGER NOT NULL DEFAULT 0,
+        message TEXT NOT NULL DEFAULT '',
+        status VARCHAR(20) NOT NULL DEFAULT 'new'
+          CHECK (status IN ('new', 'approved', 'rejected')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `).then(() => pool.query(`
+      CREATE INDEX IF NOT EXISTS partner_applications_created_at_idx
+      ON partner_applications (created_at DESC)
+    `)).catch(error => { partnerApplicationsTablePromise = null; throw error; });
+  }
+  return partnerApplicationsTablePromise;
+}
 const donationEvents = new Map();
 const donationRestSyncAt = new Map();
 let donationEventsTablePromise = null;
@@ -1100,6 +1126,78 @@ const server = http.createServer(async (req, res) => {
 
   const url = new URL(req.url, "http://localhost");
   const pathname = url.pathname;
+
+  // Public partner application form: only validated fields are stored; no secrets are accepted.
+  if (req.method === "POST" && pathname === "/api/partner/applications") {
+    if (!pool) return sendJson(res, 503, { ok: false, error: "Database unavailable" });
+    try {
+      const body = await readJsonBody(req, 8192);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const channelUrl = typeof body.channelUrl === "string" ? body.channelUrl.trim() : "";
+      const platform = typeof body.platform === "string" ? body.platform.trim().toLowerCase() : "";
+      const audienceSize = Number(body.audienceSize);
+      const message = typeof body.message === "string" ? body.message.trim() : "";
+      if (name.length < 2 || name.length > 100 ||
+          !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
+          !/^https:\\/\\//i.test(channelUrl) || channelUrl.length > 500 ||
+          !["twitch", "youtube", "other"].includes(platform) ||
+          !Number.isSafeInteger(audienceSize) || audienceSize < 0 || audienceSize > 100000000 ||
+          message.length > 2000) {
+        return sendJson(res, 400, { ok: false, error: "Проверь поля формы и попробуй ещё раз." });
+      }
+      await ensurePartnerApplicationsTable();
+      const saved = await pool.query(`
+        INSERT INTO partner_applications
+          (applicant_name, email, channel_url, platform, audience_size, message)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id, created_at AS "createdAt"
+      `, [name, email, channelUrl, platform, audienceSize, message]);
+      return sendJson(res, 201, { ok: true, application: saved.rows[0] });
+    } catch (error) {
+      console.error("Partner application submission failed:", String(error?.message || error).slice(0, 180));
+      return sendJson(res, 500, { ok: false, error: "Не удалось сохранить заявку. Попробуй позже." });
+    }
+  }
+
+  // Private review API. Only the configured project Twitch account can view or update applications.
+  if (pathname.startsWith("/api/twitch/partner/applications")) {
+    const session = readSession(req);
+    if (!session || session.login !== "e1ectr0_twitch") {
+      return sendJson(res, 403, { ok: false, error: "Доступ только для администратора проекта." });
+    }
+    if (!pool) return sendJson(res, 503, { ok: false, error: "Database unavailable" });
+    try {
+      await ensurePartnerApplicationsTable();
+      if (req.method === "GET" && pathname === "/api/twitch/partner/applications") {
+        const result = await pool.query(`
+          SELECT id, applicant_name AS name, email, channel_url AS "channelUrl",
+                 platform, audience_size AS "audienceSize", message, status,
+                 created_at AS "createdAt", updated_at AS "updatedAt"
+          FROM partner_applications ORDER BY created_at DESC LIMIT 200
+        `);
+        return sendJson(res, 200, { ok: true, applications: result.rows });
+      }
+      const match = pathname.match(/^\\/api\\/twitch\\/partner\\/applications\\/(\\d+)$/);
+      if (req.method === "PATCH" && match) {
+        const body = await readJsonBody(req, 2048);
+        if (!["new", "approved", "rejected"].includes(body.status)) {
+          return sendJson(res, 400, { ok: false, error: "Недопустимый статус." });
+        }
+        const updated = await pool.query(`
+          UPDATE partner_applications SET status=$2, updated_at=NOW()
+          WHERE id=$1
+          RETURNING id, status
+        `, [match[1], body.status]);
+        if (!updated.rowCount) return sendJson(res, 404, { ok: false, error: "Заявка не найдена." });
+        return sendJson(res, 200, { ok: true, application: updated.rows[0] });
+      }
+      return sendJson(res, 404, { ok: false, error: "Not found" });
+    } catch (error) {
+      console.error("Partner application admin operation failed:", String(error?.message || error).slice(0, 180));
+      return sendJson(res, 500, { ok: false, error: "Не удалось обработать заявки." });
+    }
+  }
 
   if (req.method === "GET" && pathname === "/auth/twitch") {
     if (!process.env.TWITCH_CLIENT_ID || !process.env.TWITCH_CLIENT_SECRET ||
