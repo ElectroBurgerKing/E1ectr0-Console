@@ -1150,7 +1150,7 @@ function PartnerApplicationPage() {
       setSubmitted(data.application || { id: "—" });
       setForm({ name: "", email: "", channelUrl: "", platform: "twitch", audienceSize: "0", message: "" });
     } catch (err) {
-      setError(err.message || "Не удалось отправить заявку. Попробуй позже.");
+      setError(err instanceof TypeError ? "Сервер заявок недоступен. Проверь соединение и попробуй позже. Данные формы сохранены на экране." : (err.message || "Не удалось отправить заявку. Попробуй позже."));
     } finally {
       setSending(false);
     }
