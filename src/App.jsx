@@ -103,6 +103,7 @@ export default function App() {
   const [settingsReady, setSettingsReady] = useState(false);
   const [twitchStatus, setTwitchStatus] = useState({ connected: false, configured: false, user: null });
   const [twitchLoading, setTwitchLoading] = useState(true);
+  const [twitchUnavailable, setTwitchUnavailable] = useState(false);
   const [donationalertsStatus, setDonationalertsStatus] = useState({ connected: false, configured: false, user: null });
   const [donationalertsLoading, setDonationalertsLoading] = useState(true);
   const [donationalertsEventsStatus, setDonationalertsEventsStatus] = useState({ connected: false, phase: "not_started", error: null });
@@ -233,9 +234,9 @@ export default function App() {
         const response = await fetch(`${API_URL}/api/twitch/status`, { credentials: "include" });
         if (!response.ok) throw new Error("status_failed");
         const data = await response.json();
-        if (!cancelled) setTwitchStatus(data);
+        if (!cancelled) { setTwitchStatus(data); setTwitchUnavailable(false); }
       } catch {
-        if (!cancelled) setTwitchStatus({ connected: false, configured: false, user: null });
+        if (!cancelled) setTwitchUnavailable(true);
       } finally {
         if (!cancelled) setTwitchLoading(false);
       }
@@ -529,6 +530,7 @@ export default function App() {
               <button className="gate-secondary" onClick={() => setGuestPreview(true)}>Ознакомиться с платформой</button>
               <button className="gate-secondary" onClick={() => { setPage("partner"); setGuestPreview(true); }}>Подать заявку на партнёрство</button>
             </div>
+            {twitchUnavailable && <p role="status">Сервер Twitch временно недоступен. Проверяем соединение автоматически; не нужно входить заново.</p>}
             <small className="gate-note">Вход использует авторизацию Twitch. Пароль от Twitch мы не получаем.</small>
           </section>
           <section className="gate-preview" aria-label="Предпросмотр панели управления">
@@ -585,6 +587,7 @@ export default function App() {
         </header>
 
         <div className="content">
+          {twitchUnavailable && <p role="status">Нет связи с сервером Twitch. Повторяем подключение автоматически.</p>}
           <div className="welcome-row">
             <div>
               <div className="eyebrow"><Sparkles size={14}/> E1ECTR0 CREATOR HUB · VERSION 0.6.0</div>
