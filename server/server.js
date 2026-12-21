@@ -95,7 +95,7 @@ function makeSessionCookie(user) {
     exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE
   })).toString("base64url");
   const value = payload + "." + sign(payload);
-  return `${SESSION_COOKIE}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Lax; Path=/api/twitch; Max-Age=${SESSION_MAX_AGE}`;
+  return `${SESSION_COOKIE}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=None; Path=/api/twitch; Max-Age=${SESSION_MAX_AGE}`;
 }
 
 function readSession(req) {
@@ -1114,6 +1114,9 @@ async function readJsonBody(req, maxBytes = 8192) {
 
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
+  if (origin && ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) && !FRONTEND_ORIGINS.has(origin)) {
+    return sendJson(res, 403, { ok: false, error: "Origin not allowed" });
+  }
   if (origin && FRONTEND_ORIGINS.has(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
