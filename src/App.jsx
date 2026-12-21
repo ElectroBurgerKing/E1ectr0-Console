@@ -509,6 +509,7 @@ export default function App() {
             <div className="gate-actions">
               <button className="gate-primary" onClick={connectTwitch}><TwitchMark/> Войти через Twitch <ChevronRight size={17}/></button>
               <button className="gate-secondary" onClick={() => setGuestPreview(true)}>Ознакомиться с платформой</button>
+              <button className="gate-secondary" onClick={() => { setPage("partner"); setGuestPreview(true); }}>Подать заявку на партнёрство</button>
             </div>
             <small className="gate-note">Вход использует авторизацию Twitch. Пароль от Twitch мы не получаем.</small>
           </section>
