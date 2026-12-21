@@ -70,7 +70,8 @@ export default function App() {
   const [donations, setDonations] = useState(initialDonations);
   const [chat, setChat] = useState(initialChat);
   const [sound, setSound] = useState(() => localStorage.getItem("e1ectr0_sound") !== "false");
-  const [chatAlerts, setChatAlerts] = useState(true);
+  const [chatAlerts, setChatAlerts] = useState(() => localStorage.getItem("e1ectr0_chat_alerts") !== "false");
+  useEffect(() => { localStorage.setItem("e1ectr0_chat_alerts", String(chatAlerts)); }, [chatAlerts]);
   const [donationAlertsEnabled, setDonationAlertsEnabled] = useState(() => localStorage.getItem("e1ectr0_donation_alerts") !== "false");
   const [chatSound, setChatSound] = useState(() => localStorage.getItem("e1ectr0_chat_sound") || "arcade");
   const [donationSound, setDonationSound] = useState(() => localStorage.getItem("e1ectr0_donation_sound") || "bright");
@@ -371,7 +372,7 @@ export default function App() {
     loadMessages();
     const timer = window.setInterval(loadMessages, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [twitchStatus.connected, chatAlerts, sound]);
+  }, [twitchStatus.connected, chatAlerts, sound, chatSound]);
 
   useEffect(() => {
     if (!donationalertsStatus.connected) return;
