@@ -40,12 +40,30 @@ const nav = [
 ];
 
 export default function App() {
-  const [page, setPage] = useState("overview");
+  const [page, setPage] = useState(() => {
+    const requested = window.location.hash.slice(1);
+    return nav.some(([id]) => id === requested) ? requested : "overview";
+  });
   const [workspaceMode, setWorkspaceMode] = useState(() => localStorage.getItem("e1ectr0_workspace_mode") || "studio");
   const [designEdition, setDesignEdition] = useState(() => localStorage.getItem("e1ectr0_design_edition") || "gaming");
   useEffect(() => { localStorage.setItem("e1ectr0_design_edition", designEdition); }, [designEdition]);
   const [chatSending, setChatSending] = useState(false);
-  const [guestPreview, setGuestPreview] = useState(false);
+  const [guestPreview, setGuestPreview] = useState(() => window.location.hash === "#partner");
+  useEffect(() => {
+    const syncPage = () => {
+      const requested = window.location.hash.slice(1);
+      if (nav.some(([id]) => id === requested)) {
+        setPage(requested);
+        if (requested === "partner") setGuestPreview(true);
+      }
+    };
+    window.addEventListener("hashchange", syncPage);
+    return () => window.removeEventListener("hashchange", syncPage);
+  }, []);
+  useEffect(() => {
+    if (page !== "overview" && window.location.hash !== "#" + page) window.history.replaceState(null, "", "#" + page);
+    else if (page === "overview" && window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, [page]);
   useEffect(() => { localStorage.setItem("e1ectr0_workspace_mode", workspaceMode); }, [workspaceMode]);
   const [overlayConfig, setOverlayConfig] = useState(() => { try { return { ...{template:"neon", position:"bottom-right", scale:100, duration:6, accent:"#a78bfa", donations:true, chat:true, showAmount:true, showMessage:true, showChatName:true}, ...JSON.parse(localStorage.getItem("e1ectr0_overlay_config") || "{}") }; } catch { return {template:"neon",position:"bottom-right",scale:100,duration:6,accent:"#a78bfa",donations:true,chat:true,showAmount:true,showMessage:true,showChatName:true}; } });
   const [overlayDemo, setOverlayDemo] = useState("donation");
